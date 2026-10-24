@@ -30,6 +30,13 @@ if pgrep -x Margin >/dev/null; then
 fi
 
 echo "==> Installing to $APP_DST"
+if [ -e "$APP_DST" ]; then
+  EXISTING_ID="$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$APP_DST/Contents/Info.plist" 2>/dev/null || true)"
+  if [ "$EXISTING_ID" != "com.szakacsmedia.margin" ]; then
+    echo "$APP_DST exists but is not Margin (bundle id: '${EXISTING_ID:-unknown}'). Not touching it." >&2
+    exit 1
+  fi
+fi
 rm -rf "$APP_DST"
 ditto "$APP_SRC" "$APP_DST"
 codesign --force --deep --sign - "$APP_DST"

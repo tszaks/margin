@@ -1,16 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Fingerprint of file bytes, used to tell our own writes and no-op events from real outside changes.
-struct ContentHash: Equatable {
-    let count: Int
-    let hash: Int
-    init(_ data: Data) {
-        count = data.count
-        hash = data.hashValue
-    }
-}
-
 enum DiskConflict: Equatable {
     case changed
     case deleted
@@ -27,8 +17,8 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
     private(set) var hasBOM = false
     private(set) var lineEnding: LineEnding = .lf
 
-    /// Bytes we last wrote to, or read from, the file.
-    private var lastKnownHash: ContentHash?
+    /// Bytes we last wrote to, or read from, the file. Compared in full (a hash is not enough to prove "no change").
+    private var lastKnownData: Data?
     /// The text has changes that are not on disk yet.
     private(set) var dirtyVsDisk = false
     private var isApplyingExternalText = false
@@ -39,6 +29,9 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
     private var pollTimer: Timer?
     private var lastSignature: FileSignature?
     private var isClosed = false
+
+    /// Unsaved typing that disagrees with what is on disk. Such a document must not close or save silently.
+    var hasUnresolvedConflict: Bool { conflict != nil && dirtyVsDisk }
 
     var conflict: DiskConflict? {
         didSet {
@@ -83,7 +76,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: 860, height: 680))
         window.minSize = NSSize(width: 420, height: 300)
-        window.tabbingMode = .preferred
+        window.tabbingMode = .automatic
         window.tabbingIdentifier = "MarginDocument"
         let wc = MarginWindowController(window: window)
         wc.shouldCascadeWindows = true
@@ -114,7 +107,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
     // MARK: - Reading and writing
 
     nonisolated override func read(from data: Data, ofType typeName: String) throws {
-        try MainActor.assumeIsolated { try readOnMain(data) }
+        try runOnMain { try readOnMain(data) }
     }
 
     private func readOnMain(_ data: Data) throws {
@@ -128,7 +121,8 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         encoding = decoded.encoding
         hasBOM = decoded.hasBOM
         lineEnding = decoded.lineEnding
-        lastKnownHash = ContentHash(data)
+        lastKnownData = data
+        conflict = nil
         dirtyVsDisk = false
 
         isApplyingExternalText = true
@@ -161,21 +155,32 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     nonisolated override func write(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                                     originalContentsURL absoluteOriginalContentsURL: URL?) throws {
-        try MainActor.assumeIsolated { try writeOnMain(to: url, saveOperation: saveOperation) }
+        try runOnMain { try writeOnMain(to: url, saveOperation: saveOperation, originalURL: absoluteOriginalContentsURL) }
     }
 
-    private func writeOnMain(to url: URL, saveOperation: NSDocument.SaveOperationType) throws {
+    /// Set while Keep Mine / Save Again deliberately overwrite the file.
+    private var forceOverwrite = false
+
+    private func writeOnMain(to url: URL, saveOperation: NSDocument.SaveOperationType, originalURL: URL?) throws {
         let encoded = encodeForSave()
         if saveOperation == .saveToOperation {
             try encoded.data.write(to: url)
             return
         }
-        let previous = lastKnownHash
-        lastKnownHash = ContentHash(encoded.data)
+        // Never overwrite an outside write we have not looked at yet (the disk check runs ~0.12 s after the event).
+        let target = originalURL ?? url
+        if !forceOverwrite, saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation,
+           let current = fileURL, target.standardizedFileURL.path == current.standardizedFileURL.path,
+           let onDisk = try? Data(contentsOf: target), onDisk != lastKnownData {
+            conflict = .changed
+            throw CocoaError(.userCancelled)
+        }
+        let previous = lastKnownData
+        lastKnownData = encoded.data
         do {
             try encoded.data.write(to: url)
         } catch {
-            lastKnownHash = previous
+            lastKnownData = previous
             throw error
         }
         dirtyVsDisk = false
@@ -205,7 +210,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     override func autosave(withImplicitCancellability flag: Bool,
                            completionHandler: @escaping @MainActor @Sendable (Error?) -> Void) {
-        if conflict != nil { completionHandler(nil); return }
+        if hasUnresolvedConflict { completionHandler(CocoaError(.userCancelled)); return }
         super.autosave(withImplicitCancellability: flag, completionHandler: completionHandler)
     }
 
@@ -236,30 +241,36 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     // MARK: - Quick save
 
-    func scheduleQuickSave() {
+    func scheduleQuickSave(after delay: TimeInterval = 1.0) {
         guard fileURL != nil else { return }
         quickSaveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.quickSaveNow() }
         quickSaveWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func quickSaveNow() {
         guard dirtyVsDisk, conflict == nil, !isClosed, let url = fileURL, let type = fileType else { return }
+        if editor?.textView.hasMarkedText() == true { scheduleQuickSave(after: 0.3); return } // dead key / IME in progress
         save(to: url, ofType: type, for: .autosaveInPlaceOperation) { [weak self] error in
             guard let self, let error else { return }
             self.dirtyVsDisk = true
-            self.editor?.showMessage("Could not save: \(error.localizedDescription)")
+            if (error as? CocoaError)?.code != .userCancelled {
+                self.editor?.showMessage("Could not save: \(error.localizedDescription)")
+            }
         }
     }
 
     // MARK: - Watching the file
 
-    private func restartWatcher() {
+    private var trackedURL: URL?
+
+    func restartWatcher() {
         guard let url = fileURL, !isClosed else { stopWatching(); return }
         if watchedPath == url.path, watcher != nil { return }
         stopWatching()
         watchedPath = url.path
+        trackedURL = url
         watcher = FileWatcher(path: url.path) { [weak self] in
             self?.scheduleDiskCheck()
         }
@@ -269,7 +280,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         }
     }
 
-    private func stopWatching() {
+    func stopWatching() {
         watcher?.stop()
         watcher = nil
         watchedPath = nil
@@ -289,9 +300,24 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     nonisolated override func presentedItemDidMove(to newURL: URL) {
         super.presentedItemDidMove(to: newURL)
-        Task { @MainActor [weak self] in
-            self?.restartWatcher()
-            self?.scheduleDiskCheck()
+        Task { @MainActor [weak self] in self?.handleMove(to: newURL) }
+    }
+
+    /// vim/Emacs-style saves rename the file away (`notes.md~`) and write a new file at the old path.
+    /// If a regular file shows up again at the original path, keep following that path, not the backup.
+    func handleMove(to newURL: URL, settleDelay: TimeInterval = 1.0) {
+        guard let original = trackedURL, original.standardizedFileURL.path != newURL.standardizedFileURL.path else {
+            restartWatcher(); scheduleDiskCheck(); return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) { [weak self] in
+            guard let self, !self.isClosed else { return }
+            let values = try? original.resourceValues(forKeys: [.isRegularFileKey])
+            if values?.isRegularFile == true {
+                self.fileURL = original
+            }
+            self.stopWatching()
+            self.restartWatcher()
+            self.scheduleDiskCheck()
         }
     }
 
@@ -328,8 +354,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
             return
         }
         lastSignature = FileSignature(url: url)
-        let hash = ContentHash(data)
-        if hash == lastKnownHash {
+        if data == lastKnownData {
             if conflict != nil { conflict = nil; if dirtyVsDisk { scheduleQuickSave() } }
             syncModificationDate(url)
             return
@@ -381,9 +406,10 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         let decoded: DecodedText
         do { decoded = try TextFileCodec.decode(data) } catch {
             editor?.showMessage("The file on disk is no longer readable text: \(error.localizedDescription)")
-            lastKnownHash = ContentHash(data)
+            lastKnownData = data
             return
         }
+        if editor?.textView.hasMarkedText() == true { scheduleDiskCheck(after: 0.3); return }
         let oldNS = nsText
         let newNS = decoded.text as NSString
         var prefix = commonPrefix(oldNS, newNS)
@@ -412,6 +438,12 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
                     textStorage.endEditing()
                     tv.didChangeText()
                     undoManager?.setActionName("Reload from Disk")
+                } else {
+                    // The text view refused the change: do not pretend we are in sync.
+                    undoManager?.endUndoGrouping()
+                    isApplyingExternalText = false
+                    conflict = .changed
+                    return
                 }
                 tv.breakUndoCoalescing()
             } else {
@@ -427,7 +459,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         encoding = decoded.encoding
         hasBOM = decoded.hasBOM
         lineEnding = decoded.lineEnding
-        lastKnownHash = ContentHash(data)
+        lastKnownData = data
         dirtyVsDisk = false
         conflict = nil
         syncModificationDate(url)
@@ -456,13 +488,18 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     // MARK: - Conflict bar actions
 
-    func keepMine() {
-        guard let url = fileURL, let type = fileType else { return }
+    func keepMine(completion: (@MainActor (Bool) -> Void)? = nil) {
+        guard let url = fileURL, let type = fileType else { completion?(false); return }
         conflict = nil
         syncModificationDate(url)
         dirtyVsDisk = true
+        forceOverwrite = true
         save(to: url, ofType: type, for: .saveOperation) { [weak self] error in
-            if let error { self?.editor?.showMessage("Could not save: \(error.localizedDescription)") }
+            self?.forceOverwrite = false
+            if let error {
+                self?.editor?.showMessage("Could not save: \(error.localizedDescription)")
+                completion?(false)
+            } else { completion?(true) }
         }
     }
 
@@ -471,16 +508,77 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         reload(from: data, url: url)
     }
 
-    func saveAgain() {
-        guard let url = fileURL, let type = fileType else { return }
+    func saveAgain(completion: (@MainActor (Bool) -> Void)? = nil) {
+        guard let url = fileURL, let type = fileType else { completion?(false); return }
         conflict = nil
         dirtyVsDisk = true
+        forceOverwrite = true
         save(to: url, ofType: type, for: .saveAsOperation) { [weak self] error in
-            if let error { self?.editor?.showMessage("Could not save: \(error.localizedDescription)") }
+            self?.forceOverwrite = false
+            if let error {
+                self?.editor?.showMessage("Could not save: \(error.localizedDescription)")
+                completion?(false)
+            } else { completion?(true) }
         }
     }
 
     // MARK: - Closing
+
+    /// With unsaved typing that disagrees with the file on disk, closing must ask instead of dropping the typing.
+    override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        askBeforeClosing(delegate: delegate, selector: shouldCloseSelector, contextInfo: contextInfo, document: self) {
+            super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+        }
+    }
+
+    override func shouldCloseWindowController(_ windowController: NSWindowController, delegate: Any?,
+                                              shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        guard let delegate else {
+            super.shouldCloseWindowController(windowController, delegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+            return
+        }
+        askBeforeClosing(delegate: delegate, selector: shouldCloseSelector, contextInfo: contextInfo, document: nil) {
+            super.shouldCloseWindowController(windowController, delegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+        }
+    }
+
+    private func askBeforeClosing(delegate: Any, selector: Selector?, contextInfo: UnsafeMutableRawPointer?,
+                                  document: NSDocument?, orElse proceed: () -> Void) {
+        guard hasUnresolvedConflict, let window = windowControllers.first?.window else { proceed(); return }
+        let target = delegate as AnyObject
+        nonisolated(unsafe) let info = contextInfo
+        func answer(_ close: Bool) {
+            guard let sel = selector, let obj = target as? NSObject else { return }
+            typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, Bool, UnsafeMutableRawPointer?) -> Void
+            let fn = unsafeBitCast(obj.method(for: sel), to: Fn.self)
+            // canClose's callback receives the document; shouldCloseWindowController's receives the document too
+            fn(obj, sel, document ?? self, close, info)
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        if conflict == .deleted {
+            alert.messageText = "This file was deleted from disk while you had unsaved changes."
+            alert.informativeText = "Save it again to keep your changes, or close and lose them."
+            alert.addButton(withTitle: "Save Again")
+            alert.addButton(withTitle: "Close Without Saving")
+        } else {
+            alert.messageText = "This file changed on disk while you had unsaved changes."
+            alert.informativeText = "Keep Mine overwrites the disk copy with your text. Load Theirs replaces your text with the disk copy."
+            alert.addButton(withTitle: "Keep Mine")
+            alert.addButton(withTitle: "Load Theirs")
+        }
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [self] response in
+            switch response {
+            case .alertFirstButtonReturn:
+                if conflict == .deleted { saveAgain { ok in answer(ok) } } else { keepMine { ok in answer(ok) } }
+            case .alertSecondButtonReturn:
+                if conflict == .deleted { dirtyVsDisk = false; answer(true) } else { loadTheirs(); answer(!hasUnresolvedConflict) }
+            default:
+                answer(false)
+            }
+        }
+    }
 
     override func close() {
         isClosed = true
@@ -505,11 +603,11 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     func stateFront() -> StateFront {
         let range = editor?.textView.selectedRange() ?? NSRange(location: 0, length: 0)
-        let safeLoc = min(range.location, nsText.length)
+        let safeLoc = min(NSMaxRange(range), nsText.length) // cursor = the end of the selection
         return StateFront(
             path: fileURL?.path, name: fileURL?.lastPathComponent ?? "Untitled", kind: kind.rawValue,
             unsaved: isDocumentEdited || dirtyVsDisk, lineCount: lineTable.lineCount,
-            cursor: TextPosition.cursor(table: lineTable, offset: safeLoc),
+            cursor: TextPosition.cursor(table: lineTable, text: nsText, offset: safeLoc),
             selection: TextPosition.selection(table: lineTable, text: nsText, range: range))
     }
 
@@ -547,7 +645,22 @@ struct FileSignature: Equatable {
 }
 
 final class MarginWindowController: NSWindowController {
+    /// Cmd-T and the tab bar's "+": a new document as a tab next to this window.
     override func newWindowForTab(_ sender: Any?) {
+        let host = window
         NSDocumentController.shared.newDocument(sender)
+        if let host, let new = NSApp.keyWindow, new !== host {
+            host.addTabbedWindow(new, ordered: .above)
+            new.makeKeyAndOrderFront(nil)
+        }
     }
+}
+
+/// Runs `body` on the main thread. NSDocument reads and writes normally happen there, but a coordinated
+/// save (for example from iCloud Drive) may call from elsewhere, so do not assume.
+nonisolated func runOnMain<T: Sendable>(_ body: @MainActor () throws -> T) throws -> T {
+    if Thread.isMainThread { return try MainActor.assumeIsolated(body) }
+    nonisolated(unsafe) var result: Result<T, Error>?
+    DispatchQueue.main.sync { result = Result { try MainActor.assumeIsolated(body) } }
+    return try result!.get()
 }

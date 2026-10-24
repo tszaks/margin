@@ -98,8 +98,8 @@ final class StateModelTests: XCTestCase {
         let text = "alpha\nbeta\ngamma\n"
         let ns = text as NSString
         let table = LineTable(text: text)
-        XCTAssertEqual(TextPosition.cursor(table: table, offset: 0), StateCursor(line: 1, column: 1))
-        XCTAssertEqual(TextPosition.cursor(table: table, offset: 8), StateCursor(line: 2, column: 3))
+        XCTAssertEqual(TextPosition.cursor(table: table, text: ns, offset: 0), StateCursor(line: 1, column: 1))
+        XCTAssertEqual(TextPosition.cursor(table: table, text: ns, offset: 8), StateCursor(line: 2, column: 3))
         // select "beta\n" (offset 6, length 5): ends right after a newline, so it ends on line 2
         let sel = TextPosition.selection(table: table, text: ns, range: NSRange(location: 6, length: 5))!
         XCTAssertEqual(sel.startLine, 2); XCTAssertEqual(sel.endLine, 2); XCTAssertEqual(sel.text, "beta\n"); XCTAssertFalse(sel.truncated)
@@ -107,6 +107,19 @@ final class StateModelTests: XCTestCase {
         let sel2 = TextPosition.selection(table: table, text: ns, range: NSRange(location: 6, length: 8))!
         XCTAssertEqual(sel2.endLine, 3)
         XCTAssertNil(TextPosition.selection(table: table, text: ns, range: NSRange(location: 3, length: 0)))
+    }
+
+    func testColumnsCountCharactersNotUTF16Units() {
+        let text = "a😀é\u{0301}b\nnext" // emoji (2 units), e + combining accent (1 character, 2 units)
+        let ns = text as NSString
+        let table = LineTable(text: text)
+        // offset after "a😀é́": 1 + 2 + 2 = 5 units, 3 characters -> column 4
+        XCTAssertEqual(TextPosition.cursor(table: table, text: ns, offset: 5).column, 4)
+        XCTAssertEqual(TextPosition.cursor(table: table, text: ns, offset: ns.length).line, 2)
+        // FILE:L:C uses the same unit
+        XCTAssertEqual(TextPosition.utf16Offset(inLine: "a😀é\u{0301}b", column: 4), 5)
+        XCTAssertEqual(TextPosition.utf16Offset(inLine: "a😀é\u{0301}b", column: 99), 6)
+        XCTAssertEqual(TextPosition.utf16Offset(inLine: "abc", column: 1), 0)
     }
 
     func testSelectionTruncatedAt20000() {

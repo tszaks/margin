@@ -102,9 +102,22 @@ nonisolated extension MarginState: Encodable {
 
 /// Pure helpers that turn an offset or range into 1-based line/column numbers.
 nonisolated enum TextPosition {
-    static func cursor(table: LineTable, offset: Int) -> StateCursor {
+    /// Columns count user-visible characters (grapheme clusters), 1-based, not UTF-16 units.
+    static func cursor(table: LineTable, text: NSString, offset: Int) -> StateCursor {
         let line = table.line(containing: offset)
-        return StateCursor(line: line + 1, column: offset - table.lineStart(line) + 1)
+        let start = table.lineStart(line)
+        let length = max(0, min(offset, text.length) - start)
+        var column = length + 1
+        if length > 0, length <= 200_000 { column = text.substring(with: NSRange(location: start, length: length)).count + 1 }
+        return StateCursor(line: line + 1, column: column)
+    }
+
+    /// UTF-16 offset inside `line` (text without its newline) for a 1-based grapheme column. Clamped to the line end.
+    static func utf16Offset(inLine line: String, column: Int) -> Int {
+        var index = line.startIndex
+        var n = 0
+        while n < column - 1, index < line.endIndex { index = line.index(after: index); n += 1 }
+        return line.utf16.distance(from: line.startIndex, to: index)
     }
 
     /// Lines are 1-based. A selection that ends right after a newline ends on the previous line.

@@ -24,6 +24,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return true
     }
 
+    /// Quitting must not drop typing that conflicts with a file changed on disk.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let conflicted = NSApp.orderedDocuments.compactMap { $0 as? TextDocument }.filter { $0.hasUnresolvedConflict }
+        guard !conflicted.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = conflicted.count == 1
+            ? "\(conflicted[0].displayName) changed on disk while you had unsaved changes."
+            : "\(conflicted.count) documents changed on disk while you had unsaved changes."
+        alert.informativeText = "Resolve each one (Keep Mine or Load Theirs) before quitting, so no typing is lost."
+        alert.addButton(withTitle: "Review")
+        alert.addButton(withTitle: "Quit Anyway")
+        if alert.runModal() == .alertFirstButtonReturn {
+            conflicted.first?.windowControllers.first?.window?.makeKeyAndOrderFront(nil)
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         StateWriter.shared.writeStopped()
     }
@@ -43,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
                 open(request)
             } else if url.isFileURL {
+                guard checkRegularFile(url) else { continue }
                 NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
                     if let error { NSApp.presentError(error) }
                 }
@@ -53,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func open(_ request: MarginOpenRequest) {
         let url = URL(fileURLWithPath: request.path)
+        guard checkRegularFile(url) else { return }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, error in
             if let error { NSApp.presentError(error); return }
             guard let doc = document as? TextDocument else { return }
@@ -61,10 +82,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Margin only opens regular files (not folders, pipes or devices; reading a FIFO would hang the app).
+    private func checkRegularFile(_ url: URL) -> Bool {
+        if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { return true }
+        if !FileManager.default.fileExists(atPath: url.path) { return true } // let the normal "does not exist" error show
+        NSApp.presentError(NSError(domain: "Margin", code: 3, userInfo: [
+            NSLocalizedDescriptionKey: "Margin can only open regular files.",
+            NSLocalizedFailureReasonErrorKey: "\(url.lastPathComponent) is a folder, pipe or device."]))
+        return false
+    }
+
     // MARK: - Actions
 
     @objc func newTab(_ sender: Any?) {
-        NSDocumentController.shared.newDocument(sender)
+        if let wc = NSApp.keyWindow?.windowController as? MarginWindowController {
+            wc.newWindowForTab(sender)
+        } else {
+            NSDocumentController.shared.newDocument(sender)
+        }
     }
 
     @objc func toggleLineNumbers(_ sender: Any?) { Prefs.showLineNumbers.toggle() }

@@ -164,8 +164,25 @@ nonisolated enum TextFileCodec {
         var ending = LineEnding.lf
         if crlf > lf && crlf >= cr { ending = .crlf }
         else if cr > lf && cr > crlf { ending = .cr }
-        if crlf == 0 && cr == 0 { return (text, .lf) }
-        return (collapseToLF(text), ending)
+        switch ending {
+        case .lf: return (text, .lf)                        // lone \r inside an LF file stays a character
+        case .crlf: return (collapseCRLF(text), .crlf)      // only \r\n pairs are line breaks; a lone \r stays
+        case .cr: return (collapseToLF(text), .cr)
+        }
+    }
+
+    static func collapseCRLF(_ text: String) -> String {
+        guard text.utf8.contains(0x0D) else { return text }
+        var out = [UInt8]()
+        out.reserveCapacity(text.utf8.count)
+        var iterator = Array(text.utf8)
+        var i = 0
+        while i < iterator.count {
+            if iterator[i] == 0x0D, i + 1 < iterator.count, iterator[i + 1] == 0x0A { out.append(0x0A); i += 2 }
+            else { out.append(iterator[i]); i += 1 }
+        }
+        iterator.removeAll()
+        return String(decoding: out, as: UTF8.self)
     }
 
     static func collapseToLF(_ text: String) -> String {
@@ -187,10 +204,11 @@ nonisolated enum TextFileCodec {
     }
 
     static func applyLineEnding(_ text: String, _ ending: LineEnding) -> String {
-        let lfText = text.utf8.contains(0x0D) ? collapseToLF(text) : text
         switch ending {
-        case .lf: return lfText
+        case .lf: return text
         case .crlf, .cr:
+            // In a CR file a pasted \r is a line break too; in a CRLF file a lone \r is kept as it is.
+            let lfText = (ending == .cr && text.utf8.contains(0x0D)) ? collapseToLF(text) : text
             let terminator = Array(ending.terminator.utf8)
             var out = [UInt8]()
             out.reserveCapacity(lfText.utf8.count + lfText.utf8.count / 20)

@@ -2,9 +2,9 @@ import Foundation
 import Markdown
 
 nonisolated enum MarkdownRenderer {
-    static func html(from markdown: String) -> String {
+    static func html(from markdown: String, baseDirectory: URL? = nil) -> String {
         let document = Document(parsing: markdown)
-        var renderer = HTMLRenderer()
+        var renderer = HTMLRenderer(baseDirectory: baseDirectory)
         return renderer.visit(document)
     }
 
@@ -48,7 +48,7 @@ nonisolated enum MarkdownRenderer {
     static var template: String {
         """
         <!DOCTYPE html><html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src margin-file: https: data:; script-src 'none'; object-src 'none'; frame-src 'none'">
         <base id="base" href="">
         <style>\(css)</style></head><body><div id="content"></div></body></html>
         """

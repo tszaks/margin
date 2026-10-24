@@ -52,10 +52,10 @@ abspath() {
     "~") p="$HOME" ;;
     "~/"*) p="$HOME/${p#\~/}" ;;
   esac
-  if [ -d "$p" ]; then (cd "$p" && pwd); return; fi
+  if [ -d "$p" ]; then (CDPATH= cd -- "$p" && pwd); return; fi
   dir="$(dirname -- "$p")"; base="$(basename -- "$p")"
   [ -d "$dir" ] || return 1
-  printf '%s/%s\n' "$(cd "$dir" && pwd)" "$base"
+  printf '%s/%s\n' "$(CDPATH= cd -- "$dir" && pwd)" "$base"
 }
 
 open_url() {
@@ -115,6 +115,7 @@ open_one() {
     die "no such file: $file (to create it, run: margin new \"$file\")"
   fi
   [ -d "$file" ] && die "$file is a folder; Margin opens files"
+  [ -f "$file" ] || die "$file is not a regular file (folders, pipes and devices are not supported)"
   local abs url
   abs="$(abspath "$file")" || die "cannot resolve path: $file"
   url="margin://open?path=$(urlencode "$abs")"

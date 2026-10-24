@@ -1,8 +1,10 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 final class PreviewView: NSView, WKNavigationDelegate {
     private let webView: WKWebView
+    private let imageHandler = LocalImageSchemeHandler()
     private let templateURL: URL
     private var loaded = false
     private var pending: (html: String, base: String)?
@@ -11,6 +13,7 @@ final class PreviewView: NSView, WKNavigationDelegate {
 
     override init(frame frameRect: NSRect) {
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(imageHandler, forURLScheme: HTMLRenderer.localScheme)
         config.userContentController.addUserScript(
             WKUserScript(source: MarkdownRenderer.userScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView = WKWebView(frame: .zero, configuration: config)
@@ -27,7 +30,7 @@ final class PreviewView: NSView, WKNavigationDelegate {
             webView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         try? MarkdownRenderer.template.write(to: templateURL, atomically: true, encoding: .utf8)
-        webView.loadFileURL(templateURL, allowingReadAccessTo: URL(fileURLWithPath: "/"))
+        webView.loadFileURL(templateURL, allowingReadAccessTo: templateURL.deletingLastPathComponent())
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -38,6 +41,7 @@ final class PreviewView: NSView, WKNavigationDelegate {
     }
 
     func show(html: String, baseURL: URL?) {
+        imageHandler.root = baseURL
         var base = baseURL?.absoluteString ?? ""
         if !base.isEmpty, !base.hasSuffix("/") { base += "/" }
         lastHTML = html
@@ -64,20 +68,43 @@ final class PreviewView: NSView, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-        guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else {
-            decisionHandler(navigationAction.navigationType == .other ? .allow : .cancel)
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        // The only page the web view may show is our own template. Everything else is routed, never loaded.
+        if url.standardizedFileURL == templateURL.standardizedFileURL, navigationAction.navigationType != .linkActivated {
+            decisionHandler(.allow)
             return
         }
         decisionHandler(.cancel)
-        if url.isFileURL {
-            let ext = url.pathExtension.lowercased()
-            if ["md", "markdown", "mdown", "mkd", "mkdn", "txt", "text"].contains(ext) {
-                NSDocumentController.shared.openDocument(withContentsOf: url.standardizedFileURL, display: true) { _, _, _ in }
-            } else if url.fragment == nil {
-                NSWorkspace.shared.open(url)
-            }
-        } else {
-            NSWorkspace.shared.open(url)
+        guard navigationAction.navigationType == .linkActivated else { return }
+        switch LinkRouter.route(url) {
+        case .openExternal(let u): NSWorkspace.shared.open(u)
+        case .openInMargin(let u): NSDocumentController.shared.openDocument(withContentsOf: u, display: true) { _, _, _ in }
+        case .reveal(let u): NSWorkspace.shared.activateFileViewerSelecting([u])
+        case .ignore: break
         }
     }
+}
+
+/// Serves local images for the preview, only from inside the document's folder and only image files.
+final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
+    var root: URL?
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url, let root,
+              let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)); return
+        }
+        let file = URL(fileURLWithPath: url.path).resolvingSymlinksInPath()
+        let base = root.resolvingSymlinksInPath().path
+        guard file.path.hasPrefix(base.hasSuffix("/") ? base : base + "/"), let data = try? Data(contentsOf: file) else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)); return
+        }
+        let response = URLResponse(url: url, mimeType: type.preferredMIMEType ?? "application/octet-stream",
+                                   expectedContentLength: data.count, textEncodingName: nil)
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
 }

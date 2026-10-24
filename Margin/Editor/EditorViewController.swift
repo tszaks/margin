@@ -199,8 +199,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
 
     func refreshStatus() {
         guard isViewLoaded else { return }
-        let sel = min(textView.selectedRange().location, document.textStorage.length)
-        let cursor = TextPosition.cursor(table: document.lineTable, offset: sel)
+        let sel = min(NSMaxRange(textView.selectedRange()), document.textStorage.length)
+        let cursor = TextPosition.cursor(table: document.lineTable, text: document.nsText, offset: sel)
         let stats = "\(words) words · \(characters) characters · Ln \(cursor.line), Col \(cursor.column)"
         var enc = document.encoding.displayName
         if document.hasBOM { enc += " (BOM)" }
@@ -225,7 +225,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         case .deleted:
             bar.configure(message: "This file was deleted or moved on disk.", primaryTitle: "Save Again", secondaryTitle: "Close",
                           onPrimary: { [weak self] in self?.document.saveAgain() },
-                          onSecondary: { [weak self] in self?.document.close() })
+                          onSecondary: { [weak self] in self?.view.window?.performClose(nil) })
             bar.isHidden = false
         }
     }
@@ -262,7 +262,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
             lineLength = lr.length
             if lineLength > 0, ns.character(at: NSMaxRange(lr) - 1) == 0x0A { lineLength -= 1 }
         }
-        let col = max(0, min((column ?? 1) - 1, lineLength))
+        let lineText = lineLength > 0 ? ns.substring(with: NSRange(location: start, length: lineLength)) : ""
+        let col = TextPosition.utf16Offset(inLine: lineText, column: column ?? 1)
         textView.setSelectedRange(NSRange(location: start + col, length: 0))
         view.window?.makeFirstResponder(textView)
         centerSelection(at: start)
@@ -366,7 +367,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         let text = document.textStorage.string
         let base = document.fileURL?.deletingLastPathComponent()
         Task.detached(priority: .userInitiated) {
-            let html = MarkdownRenderer.html(from: text)
+            let html = MarkdownRenderer.html(from: text, baseDirectory: base)
             await MainActor.run { [weak self] in
                 guard let self, self.previewGeneration == generation else { return }
                 self.previewView.show(html: html, baseURL: base)

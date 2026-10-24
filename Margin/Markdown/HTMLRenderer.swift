@@ -9,6 +9,30 @@ nonisolated struct HTMLRenderer: MarkupVisitor {
     typealias Result = String
 
     private var tightStack = [Bool]()
+    /// Folder of the document. Relative image paths are turned into `margin-file://` URLs under it.
+    var baseDirectory: URL?
+
+    init(baseDirectory: URL? = nil) { self.baseDirectory = baseDirectory }
+
+    static let localScheme = "margin-file"
+
+    /// Image sources the preview may load: https, data, or a local file served through `margin-file://`.
+    static func imageSource(_ raw: String?, baseDirectory: URL?) -> String {
+        guard let raw, !raw.isEmpty else { return "" }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("https:") || lower.hasPrefix("data:image/") { return escape(raw) }
+        if lower.hasPrefix("http:") || lower.hasPrefix("javascript:") || lower.hasPrefix("vbscript:") || lower.hasPrefix("margin-file:") { return "" }
+        var path: String
+        if lower.hasPrefix("file://") { path = URL(string: raw)?.path ?? "" }
+        else if raw.hasPrefix("/") { path = raw }
+        else if let base = baseDirectory {
+            let decoded = raw.removingPercentEncoding ?? raw
+            path = base.appendingPathComponent(decoded).standardizedFileURL.path
+        } else { return "" }
+        path = (path as NSString).standardizingPath
+        guard !path.isEmpty, let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return "" }
+        return "\(localScheme)://local\(encoded)"
+    }
 
     static func escape(_ s: String) -> String {
         var out = ""
@@ -150,7 +174,7 @@ nonisolated struct HTMLRenderer: MarkupVisitor {
     }
 
     mutating func visitImage(_ image: Markdown.Image) -> String {
-        var out = "<img src=\"\(Self.safeURL(image.source))\" alt=\"\(Self.escape(image.plainText))\""
+        var out = "<img src=\"\(Self.imageSource(image.source, baseDirectory: baseDirectory))\" alt=\"\(Self.escape(image.plainText))\""
         if let title = image.title, !title.isEmpty { out += " title=\"\(Self.escape(title))\"" }
         return out + ">"
     }
