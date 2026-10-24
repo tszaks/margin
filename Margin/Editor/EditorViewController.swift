@@ -298,6 +298,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         document.undoManager
     }
 
+    /// The buffer only ever contains "\n": pasted or typed CR / CRLF is turned into "\n" before it goes in.
+    func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard let text = replacementString, text.utf8.contains(0x0D) else { return true }
+        textView.insertText(TextFileCodec.collapseToLF(text), replacementRange: affectedCharRange)
+        return false
+    }
+
     func textViewDidChangeSelection(_ notification: Notification) {
         guard isViewLoaded else { return }
         refreshStatus()

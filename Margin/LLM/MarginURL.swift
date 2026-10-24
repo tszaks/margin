@@ -32,3 +32,11 @@ nonisolated enum MarginURL {
         return comps.url
     }
 }
+
+nonisolated enum RegularFileCheck {
+    /// True for a regular file (not a folder, pipe or device). A symlink is judged by what it points to;
+    /// the document is still opened at the path the caller gave.
+    static func isRegular(_ url: URL) -> Bool {
+        (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+    }
+}

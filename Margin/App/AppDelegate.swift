@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         alert.messageText = conflicted.count == 1
             ? "\(conflicted[0].displayName) changed on disk while you had unsaved changes."
             : "\(conflicted.count) documents changed on disk while you had unsaved changes."
-        alert.informativeText = "Resolve each one (Keep Mine or Load Theirs) before quitting, so no typing is lost."
+        alert.informativeText = "Review lets you resolve each one (Keep Mine or Load Theirs). Quit Anyway discards the unsaved changes in these documents."
         alert.addButton(withTitle: "Review")
         alert.addButton(withTitle: "Quit Anyway")
         if alert.runModal() == .alertFirstButtonReturn {
@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Margin only opens regular files (not folders, pipes or devices; reading a FIFO would hang the app).
     private func checkRegularFile(_ url: URL) -> Bool {
-        if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { return true }
+        if RegularFileCheck.isRegular(url) { return true }
         if !FileManager.default.fileExists(atPath: url.path) { return true } // let the normal "does not exist" error show
         NSApp.presentError(NSError(domain: "Margin", code: 3, userInfo: [
             NSLocalizedDescriptionKey: "Margin can only open regular files.",

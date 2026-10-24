@@ -90,13 +90,8 @@ final class LocalImageSchemeHandler: NSObject, WKURLSchemeHandler {
     var root: URL?
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url, let root,
-              let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)); return
-        }
-        let file = URL(fileURLWithPath: url.path).resolvingSymlinksInPath()
-        let base = root.resolvingSymlinksInPath().path
-        guard file.path.hasPrefix(base.hasSuffix("/") ? base : base + "/"), let data = try? Data(contentsOf: file) else {
+        guard let url = urlSchemeTask.request.url, let file = ImageAccess.resolve(url, root: root),
+              let data = try? Data(contentsOf: file), let type = UTType(filenameExtension: file.pathExtension) else {
             urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)); return
         }
         let response = URLResponse(url: url, mimeType: type.preferredMIMEType ?? "application/octet-stream",

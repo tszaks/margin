@@ -10,7 +10,18 @@ final class DataLossTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
+    private var tracked = [TextDocument]()
+    @MainActor private func track(_ doc: TextDocument) -> TextDocument { tracked.append(doc); return doc }
+
     override func tearDown() {
+        // Close documents before deleting their files, or NSDocument's autosave fails and shows a modal alert.
+        nonisolated(unsafe) let docs = tracked
+        tracked = []
+        MainActor.assumeIsolated {
+            for d in docs { d.stopWatching(); d.close() }
+        }
+        // let queued NSDocument autosave checks run while the files still exist
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         try? FileManager.default.removeItem(at: dir)
     }
 
@@ -19,7 +30,7 @@ final class DataLossTests: XCTestCase {
         let url = dir.appendingPathComponent(name)
         let data = Data(text.utf8)
         try data.write(to: url)
-        let doc = TextDocument()
+        let doc = track(TextDocument())
         try doc.read(from: data, ofType: TextDocument.markdownTypeID)
         doc.fileURL = url
         return (doc, url)
@@ -135,7 +146,7 @@ final class DataLossTests: XCTestCase {
     func testReadAndWriteWorkOffTheMainThread() throws {
         let url = dir.appendingPathComponent("off.md")
         try Data("one\n".utf8).write(to: url)
-        let doc = TextDocument()
+        let doc = track(TextDocument())
         doc.fileURL = url
         let done = expectation(description: "background read+write")
         nonisolated(unsafe) var failure: Error?

@@ -96,21 +96,13 @@ final class CodecTests: XCTestCase {
         XCTAssertEqual(d.text, "a\nb\nc\nd")
     }
 
-    func testLoneCRInsideLFFileIsKeptAsACharacter() throws {
-        let data = Data("progress 10%\rprogress 20%\rdone\nnext\n".utf8)
-        let d = try TextFileCodec.decode(data)
+    func testLoneCRBecomesALineBreakAndSavesInTheMainStyle() throws {
+        // mixed file: main style LF; the lone \r and the \r\n become line breaks in memory and are saved as LF
+        let d = try TextFileCodec.decode(Data("a\rb\nc\r\nd\ne\n".utf8))
         XCTAssertEqual(d.lineEnding, .lf)
-        XCTAssertEqual(d.text, "progress 10%\rprogress 20%\rdone\nnext\n")
-        XCTAssertEqual(try roundTrip(data), data)
-    }
-
-    func testLoneCRInsideCRLFFileSurvivesRoundTrip() throws {
-        for s in ["a\r\nb\rc\r\nd\r\n", "a\r\r\nb\r\n", "x\r\ny\r\nz\r"] {
-            let data = Data(s.utf8)
-            let d = try TextFileCodec.decode(data)
-            XCTAssertEqual(d.lineEnding, .crlf, s)
-            XCTAssertEqual(try roundTrip(data), data, s)
-        }
+        XCTAssertEqual(d.text, "a\nb\nc\nd\ne\n")
+        let e = TextFileCodec.encode(d.text, encoding: .utf8, hasBOM: false, lineEnding: d.lineEnding)
+        XCTAssertEqual(String(data: e.data, encoding: .utf8), "a\nb\nc\nd\ne\n")
     }
 
     func testInvalidUTF8FallsBackToLegacy() throws {

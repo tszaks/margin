@@ -162,9 +162,8 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
     private var forceOverwrite = false
 
     private func writeOnMain(to url: URL, saveOperation: NSDocument.SaveOperationType, originalURL: URL?) throws {
-        let encoded = encodeForSave()
         if saveOperation == .saveToOperation {
-            try encoded.data.write(to: url)
+            try encodeForSave().data.write(to: url)
             return
         }
         // Never overwrite an outside write we have not looked at yet (the disk check runs ~0.12 s after the event).
@@ -175,6 +174,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
             conflict = .changed
             throw CocoaError(.userCancelled)
         }
+        let encoded = encodeForSave() // after the check, so a refused save never announces "Saved as UTF-8"
         let previous = lastKnownData
         lastKnownData = encoded.data
         do {
@@ -210,9 +210,18 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     override func autosave(withImplicitCancellability flag: Bool,
                            completionHandler: @escaping @MainActor @Sendable (Error?) -> Void) {
-        if hasUnresolvedConflict { completionHandler(CocoaError(.userCancelled)); return }
+        if hasUnresolvedConflict {
+            // An explicit autosave means quit or close asked for it: say why nothing happened by showing the choice.
+            if !flag { showConflictSheet() }
+            completionHandler(CocoaError(.userCancelled))
+            return
+        }
         super.autosave(withImplicitCancellability: flag, completionHandler: completionHandler)
     }
+
+    /// NSDocument pops a modal "file cannot be found / Duplicate" alert on the first edit after the file vanished
+    /// (rename-away saves, deleted files). Margin shows its own bar for that, and refuses to autosave into the gap.
+    override func checkAutosavingSafety() throws {}
 
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         super.updateChangeCount(change)
@@ -249,7 +258,8 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func quickSaveNow() {
+    func quickSaveNow() {
+        if isSettlingMove { scheduleQuickSave(after: 0.3); return }
         guard dirtyVsDisk, conflict == nil, !isClosed, let url = fileURL, let type = fileType else { return }
         if editor?.textView.hasMarkedText() == true { scheduleQuickSave(after: 0.3); return } // dead key / IME in progress
         save(to: url, ofType: type, for: .autosaveInPlaceOperation) { [weak self] error in
@@ -263,7 +273,9 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     // MARK: - Watching the file
 
-    private var trackedURL: URL?
+    private(set) var trackedURL: URL?
+    /// True for about a second after the file moved: we are deciding whether it was renamed or rewritten in place.
+    private var isSettlingMove = false
 
     func restartWatcher() {
         guard let url = fileURL, !isClosed else { stopWatching(); return }
@@ -309,8 +321,10 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         guard let original = trackedURL, original.standardizedFileURL.path != newURL.standardizedFileURL.path else {
             restartWatcher(); scheduleDiskCheck(); return
         }
+        isSettlingMove = true
         DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) { [weak self] in
             guard let self, !self.isClosed else { return }
+            self.isSettlingMove = false
             let values = try? original.resourceValues(forKeys: [.isRegularFileKey])
             if values?.isRegularFile == true {
                 self.fileURL = original
@@ -542,6 +556,14 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         }
     }
 
+    /// Shows the Keep Mine / Load Theirs sheet for this document (used when quit or close was refused).
+    func showConflictSheet() {
+        guard let window = windowControllers.first?.window, window.attachedSheet == nil else { return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        askBeforeClosing(delegate: NSNull(), selector: nil, contextInfo: nil, document: nil) {}
+    }
+
     private func askBeforeClosing(delegate: Any, selector: Selector?, contextInfo: UnsafeMutableRawPointer?,
                                   document: NSDocument?, orElse proceed: () -> Void) {
         guard hasUnresolvedConflict, let window = windowControllers.first?.window else { proceed(); return }
@@ -664,3 +686,4 @@ nonisolated func runOnMain<T: Sendable>(_ body: @MainActor () throws -> T) throw
     DispatchQueue.main.sync { result = Result { try MainActor.assumeIsolated(body) } }
     return try result!.get()
 }
+

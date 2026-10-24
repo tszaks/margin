@@ -33,3 +33,15 @@ nonisolated enum LinkRouter {
         return type.conforms(to: .plainText)
     }
 }
+
+nonisolated enum ImageAccess {
+    /// The file the preview may serve for a `margin-file://` URL, or nil. Any readable image file may be shown
+    /// (the preview cannot run script, so an image cannot be sent anywhere); nothing else is ever served.
+    /// The type check is made after symlinks are resolved, so a `.png` link to a text file is refused.
+    static func resolve(_ url: URL, root: URL?) -> URL? {
+        let file = URL(fileURLWithPath: url.path).resolvingSymlinksInPath()
+        guard let type = UTType(filenameExtension: file.pathExtension), type.conforms(to: .image),
+              (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
+        return file
+    }
+}
