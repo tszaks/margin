@@ -95,13 +95,14 @@ final class MarkdownRendererTests: XCTestCase {
     func testTableRendersAsTable() {
         let html = MarkdownRenderer.html(from: "| a | b |\n|---|---|\n| 1 | 2 |\n")
         XCTAssertTrue(html.contains("<table>"), html)
-        XCTAssertTrue(html.contains("<td>1</td>") || html.contains("<td align"), html)
+        XCTAssertTrue(html.contains("<td>1</td>"), html)
+        XCTAssertTrue(html.contains("<th>a</th>"), html)
     }
 
     func testTaskListRendersCheckbox() {
         let html = MarkdownRenderer.html(from: "- [ ] todo\n- [x] done\n")
-        XCTAssertTrue(html.contains("type=\"checkbox\""), html)
-        XCTAssertTrue(html.contains("checked"), html)
+        XCTAssertTrue(html.contains("<input type=\"checkbox\" disabled> todo"), html)
+        XCTAssertTrue(html.contains("<input type=\"checkbox\" disabled checked> done"), html)
     }
 
     func testStrikethrough() {
@@ -114,5 +115,32 @@ final class MarkdownRendererTests: XCTestCase {
         XCTAssertTrue(html.contains("<h1>Hi</h1>"), html)
         XCTAssertTrue(html.contains("<strong>bold</strong>"), html)
         XCTAssertTrue(html.contains("<code>code</code>"), html)
+    }
+
+    func testCodeAndTextAreEscaped() {
+        let html = MarkdownRenderer.html(from: "1 < 2 & 3\n\n```html\n<div class=\"x\">hi</div>\n```\n\n`<b>`")
+        XCTAssertTrue(html.contains("1 &lt; 2 &amp; 3"), html)
+        XCTAssertTrue(html.contains("&lt;div class=&quot;x&quot;&gt;hi&lt;/div&gt;"), html)
+        XCTAssertFalse(html.contains("<div"), html)
+        XCTAssertTrue(html.contains("<code>&lt;b&gt;</code>"), html)
+    }
+
+    func testHeadingKeepsInlineMarkup() {
+        let html = MarkdownRenderer.html(from: "# Hello **world** `x`")
+        XCTAssertTrue(html.contains("<h1>Hello <strong>world</strong> <code>x</code></h1>"), html)
+    }
+
+    func testTightListHasNoParagraphsLooseListDoes() {
+        let tight = MarkdownRenderer.html(from: "- a\n- b\n")
+        XCTAssertTrue(tight.contains("<li>a</li>"), tight)
+        let loose = MarkdownRenderer.html(from: "- a\n\n- b\n")
+        XCTAssertTrue(loose.contains("<li><p>a</p>"), loose)
+    }
+
+    func testTableAlignmentAndJavascriptLinkBlocked() {
+        let html = MarkdownRenderer.html(from: "| a | b |\n|:--|--:|\n| 1 | 2 |\n\n[x](javascript:alert(1))")
+        XCTAssertTrue(html.contains("<th align=\"left\">a</th>"), html)
+        XCTAssertTrue(html.contains("<td align=\"right\">2</td>"), html)
+        XCTAssertFalse(html.contains("javascript:"), html)
     }
 }

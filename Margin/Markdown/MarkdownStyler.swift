@@ -21,6 +21,7 @@ final class MarkdownStyler {
 
     /// Resets attributes over the whole text and styles it (markdown) or leaves it plain.
     func restyleAll() {
+        fontCache.removeAll()
         let length = storage.length
         storage.beginEditing()
         storage.setAttributes(baseAttributes, range: NSRange(location: 0, length: length))
@@ -50,15 +51,16 @@ final class MarkdownStyler {
         let newPara = ns.paragraphRange(for: NSRange(location: min(editedRange.location, ns.length), length: min(editedRange.length, max(0, ns.length - editedRange.location))))
         let oldParaEnd = NSMaxRange(newPara) - delta
 
-        let touchedFence = fenceMarkerStarts.contains { $0 >= newPara.location && $0 < max(oldParaEnd, newPara.location + 1) }
+        let firstFence = lowerBound(fenceMarkerStarts, newPara.location)
+        let touchedFence = firstFence < fenceMarkerStarts.count && fenceMarkerStarts[firstFence] < max(oldParaEnd, newPara.location + 1)
         if touchedFence || rangeHasFenceLine(ns, newPara) {
             restyleAllInEdit()
             return
         }
         if delta != 0 {
-            for i in fenceMarkerStarts.indices where fenceMarkerStarts[i] >= oldParaEnd { fenceMarkerStarts[i] += delta }
+            for i in lowerBound(fenceMarkerStarts, oldParaEnd)..<fenceMarkerStarts.count { fenceMarkerStarts[i] += delta }
         }
-        let inFence = fenceMarkerStarts.filter { $0 < newPara.location }.count % 2 == 1
+        let inFence = firstFence % 2 == 1
         storage.setAttributes(baseAttributes, range: newPara)
         var loc = newPara.location
         while loc < NSMaxRange(newPara) {
@@ -66,6 +68,16 @@ final class MarkdownStyler {
             _ = styleLine(ns, lineRange: lineRange, inFence: inFence)
             loc = NSMaxRange(lineRange)
         }
+    }
+
+    /// Index of the first element >= value in a sorted array.
+    private func lowerBound(_ array: [Int], _ value: Int) -> Int {
+        var lo = 0, hi = array.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if array[mid] < value { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
     }
 
     private func resetPlain(around range: NSRange) {
@@ -130,8 +142,10 @@ final class MarkdownStyler {
         case .heading(let level):
             let scale = Self.headingScale[max(1, min(6, level)) - 1]
             modifyFonts(in: range) { font in
-                let sized = NSFont(descriptor: font.fontDescriptor, size: self.baseFont.pointSize * scale) ?? font
-                return self.withTrait(sized, .boldFontMask)
+                self.cached(font, op: 1000 + level) {
+                    let sized = NSFont(descriptor: font.fontDescriptor, size: self.baseFont.pointSize * scale) ?? font
+                    return self.withTrait(sized, .boldFontMask)
+                }
             }
         case .markup, .linkURL:
             storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
@@ -170,8 +184,23 @@ final class MarkdownStyler {
         for (r, f) in changes { storage.addAttribute(.font, value: f, range: r) }
     }
 
+    private struct FontKey: Hashable {
+        let name: String
+        let size: CGFloat
+        let op: Int
+    }
+    private var fontCache = [FontKey: NSFont]()
+
+    private func cached(_ font: NSFont, op: Int, _ make: () -> NSFont) -> NSFont {
+        let key = FontKey(name: font.fontName, size: font.pointSize, op: op)
+        if let hit = fontCache[key] { return hit }
+        let made = make()
+        fontCache[key] = made
+        return made
+    }
+
     private func withTrait(_ font: NSFont, _ trait: NSFontTraitMask) -> NSFont {
-        NSFontManager.shared.convert(font, toHaveTrait: trait)
+        cached(font, op: Int(trait.rawValue)) { NSFontManager.shared.convert(font, toHaveTrait: trait) }
     }
 
     private func italicize(_ range: NSRange) {
@@ -179,7 +208,9 @@ final class MarkdownStyler {
         var changes = [(NSRange, NSFont)]()
         storage.enumerateAttribute(.font, in: range) { value, r, _ in
             let font = (value as? NSFont) ?? baseFont
-            let converted = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+            let converted = cached(font, op: Int(NSFontTraitMask.italicFontMask.rawValue)) {
+                NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+            }
             if NSFontManager.shared.traits(of: converted).contains(.italicFontMask) {
                 changes.append((r, converted))
             } else {
@@ -191,9 +222,11 @@ final class MarkdownStyler {
     }
 
     private func monospaced(_ font: NSFont) -> NSFont {
-        let bold = NSFontManager.shared.traits(of: font).contains(.boldFontMask)
-        let size = baseFont.pointSize == font.pointSize && baseFont.fontDescriptor.symbolicTraits.contains(.monoSpace)
-            ? font.pointSize : font.pointSize * 0.92
-        return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        cached(font, op: -1) {
+            let bold = NSFontManager.shared.traits(of: font).contains(.boldFontMask)
+            let size = baseFont.pointSize == font.pointSize && baseFont.fontDescriptor.symbolicTraits.contains(.monoSpace)
+                ? font.pointSize : font.pointSize * 0.92
+            return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        }
     }
 }

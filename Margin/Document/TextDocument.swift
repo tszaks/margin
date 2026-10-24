@@ -93,9 +93,19 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         StateWriter.shared.schedule()
     }
 
-    func refreshStyling() {
-        styler.enabled = kind == .markdown
-        styler.baseFont = Prefs.baseFont
+    private var styledAsMarkdown: Bool?
+    private var styledFont: NSFont?
+
+    /// Restyles the whole text. Skipped when neither the type nor the font changed since the last restyle,
+    /// unless `force` (the text itself was replaced).
+    func refreshStyling(force: Bool = false) {
+        let markdown = kind == .markdown
+        let font = Prefs.baseFont
+        if !force, styledAsMarkdown == markdown, styledFont == font { return }
+        styledAsMarkdown = markdown
+        styledFont = font
+        styler.enabled = markdown
+        styler.baseFont = font
         styler.restyleAll()
         editor?.applyTypingAttributes()
         editor?.documentKindChanged()
@@ -128,7 +138,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         textStorage.endEditing()
         isApplyingExternalText = false
         lineTable = LineTable(nsText)
-        refreshStyling()
+        refreshStyling(force: true)
         undoManager?.removeAllActions()
         editor?.documentTextChanged()
     }
@@ -185,6 +195,7 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
     private func afterSuccessfulSave() {
         if !dirtyVsDisk { updateChangeCount(.changeCleared) }
+        // Only a change of type (Save As .md <-> .txt) needs a restyle; restyling a big file on every save would stall typing.
         refreshStyling()
         restartWatcher()
         if let url = fileURL { lastSignature = FileSignature(url: url) }

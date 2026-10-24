@@ -4,7 +4,8 @@ import Markdown
 nonisolated enum MarkdownRenderer {
     static func html(from markdown: String) -> String {
         let document = Document(parsing: markdown)
-        return HTMLFormatter.format(document)
+        var renderer = HTMLRenderer()
+        return renderer.visit(document)
     }
 
     static let css = """
@@ -28,6 +29,9 @@ nonisolated enum MarkdownRenderer {
     hr { border: 0; border-top: 1px solid #d1d9e0; margin: 24px 0; }
     ul, ol { padding-left: 2em; }
     li input[type=checkbox] { margin: 0 .4em .2em -1.4em; vertical-align: middle; }
+    li > p { margin: 0 0 8px; }
+    li > ul, li > ol { margin: 4px 0; }
+    li { margin: 2px 0; }
     @media (prefers-color-scheme: dark) {
       body { color: #f0f6fc; background: #0d1117; }
       h1, h2 { border-bottom-color: #3d444d; } h6 { color: #9198a1; }

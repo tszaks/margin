@@ -20,6 +20,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
     private var characters = 0
     private var observers = [NSObjectProtocol]()
     private var tornDown = false
+    private var needsDividerPosition = false
 
     init(document: TextDocument) {
         self.document = document
@@ -113,6 +114,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         observers.append(nc.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.didScroll() }
         })
+        scrollView.contentView.postsFrameChangedNotifications = true
+        observers.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncTextWidth() }
+        })
         textView.postsFrameChangedNotifications = true
         observers.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: textView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.ruler.needsDisplay = true }
@@ -139,8 +144,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
     private func prefsChanged() {
         applyWrap()
         scrollView.rulersVisible = Prefs.showLineNumbers
-        let fontChanged = document.styler.baseFont != Prefs.baseFont
-        if fontChanged { document.refreshStyling() }
+        document.refreshStyling()
         ruler.needsDisplay = true
         updatePreviewVisibility(initial: false)
     }
@@ -150,14 +154,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
     }
 
     private func applyWrap() {
-        let width = max(100, scrollView.contentSize.width)
         if Prefs.wrapLines {
             scrollView.hasHorizontalScroller = false
             textContainer.widthTracksTextView = true
-            textContainer.size = NSSize(width: max(1, width - ruler.ruleThickness * 0), height: CGFloat.greatestFiniteMagnitude)
             textView.isHorizontallyResizable = false
             textView.autoresizingMask = [.width]
-            textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
+            syncTextWidth()
+            textContainer.size = NSSize(width: max(1, textView.frame.width - 2 * textView.textContainerInset.width), height: CGFloat.greatestFiniteMagnitude)
         } else {
             scrollView.hasHorizontalScroller = true
             textContainer.widthTracksTextView = false
@@ -166,6 +169,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
             textView.autoresizingMask = []
         }
         ruler.updateThickness()
+        syncTextWidth()
     }
 
     // MARK: - Document callbacks
@@ -288,7 +292,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         let rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let clip = scrollView.contentView
         let targetY = rect.midY + textView.textContainerOrigin.y - clip.bounds.height / 2
-        let wanted = NSRect(x: 0, y: max(0, targetY), width: clip.bounds.width, height: clip.bounds.height)
+        let wanted = NSRect(x: clip.bounds.origin.x, y: max(0, targetY), width: clip.bounds.width, height: clip.bounds.height)
         clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
         scrollView.reflectScrolledClipView(clip)
     }
@@ -324,9 +328,33 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         previewView.isHidden = !want
         splitView.adjustSubviews()
         if want {
-            splitView.setPosition(max(300, splitView.bounds.width / 2), ofDividerAt: 0)
+            needsDividerPosition = true
+            positionDividerIfReady()
             renderPreview()
         }
+    }
+
+    /// The divider can only be placed once the split view has a real width (not during loadView).
+    private func positionDividerIfReady() {
+        guard needsDividerPosition, splitView.bounds.width > 520, !previewView.isHidden else { return }
+        needsDividerPosition = false
+        splitView.setPosition(splitView.bounds.width / 2, ofDividerAt: 0)
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        positionDividerIfReady()
+        syncTextWidth()
+    }
+
+    /// On current macOS the line-number ruler overlays the clip view and is accounted for with a content inset,
+    /// so the text view must be narrower than the clip view by that inset or wrapped text runs under the edge.
+    private func syncTextWidth() {
+        guard Prefs.wrapLines else { return }
+        let clip = scrollView.contentView
+        let width = clip.frame.width - clip.contentInsets.left - clip.contentInsets.right
+        guard width > 100, abs(textView.frame.width - width) > 0.5 else { return }
+        textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
     }
 
     private func schedulePreview() {
@@ -354,10 +382,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
     }
 
     func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-        max(proposedMinimumPosition, 240)
+        splitView.bounds.width > 520 ? max(proposedMinimumPosition, 240) : proposedMinimumPosition
     }
 
     func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
-        min(proposedMaximumPosition, splitView.bounds.width - 240)
+        splitView.bounds.width > 520 ? min(proposedMaximumPosition, splitView.bounds.width - 240) : proposedMaximumPosition
     }
 }
