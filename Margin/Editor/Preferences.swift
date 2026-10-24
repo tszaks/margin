@@ -11,8 +11,7 @@ enum Prefs {
         d.register(defaults: [
             "fontSize": 13.0,
             "monospaced": true,
-            "wrapLines": true,
-            "showLineNumbers": true,
+            "showLineNumbers": false,
             "showPreview": false,
             "smartQuotes": false,
             "smartDashes": false,
@@ -34,10 +33,6 @@ enum Prefs {
     static var monospaced: Bool {
         get { d.bool(forKey: "monospaced") }
         set { d.set(newValue, forKey: "monospaced"); changed() }
-    }
-    static var wrapLines: Bool {
-        get { d.bool(forKey: "wrapLines") }
-        set { d.set(newValue, forKey: "wrapLines"); changed() }
     }
     static var showLineNumbers: Bool {
         get { d.bool(forKey: "showLineNumbers") }

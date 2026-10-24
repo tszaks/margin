@@ -68,7 +68,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func toggleLineNumbers(_ sender: Any?) { Prefs.showLineNumbers.toggle() }
-    @objc func toggleWrapLines(_ sender: Any?) { Prefs.wrapLines.toggle() }
     @objc func toggleMonospaced(_ sender: Any?) { Prefs.monospaced.toggle() }
     @objc func biggerFont(_ sender: Any?) { Prefs.fontSize += 1 }
     @objc func smallerFont(_ sender: Any?) { Prefs.fontSize -= 1 }
@@ -78,7 +77,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(toggleLineNumbers(_:)): item.state = Prefs.showLineNumbers ? .on : .off
-        case #selector(toggleWrapLines(_:)): item.state = Prefs.wrapLines ? .on : .off
         case #selector(toggleMonospaced(_:)): item.state = Prefs.monospaced ? .on : .off
         case #selector(togglePreview(_:)):
             item.state = Prefs.showPreview ? .on : .off

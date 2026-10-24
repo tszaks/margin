@@ -59,6 +59,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         textView.backgroundColor = .textBackgroundColor
         Prefs.apply(to: textView)
 
+        scrollView.contentView = HorizontalLockClipView() // must be set before the document view
         scrollView.documentView = textView
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
@@ -153,21 +154,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         textView.typingAttributes = [.font: Prefs.baseFont, .foregroundColor: NSColor.labelColor]
     }
 
+    /// Text always wraps to the window width; there is never a horizontal scroller.
     private func applyWrap() {
-        if Prefs.wrapLines {
-            scrollView.hasHorizontalScroller = false
-            textContainer.widthTracksTextView = true
-            textView.isHorizontallyResizable = false
-            textView.autoresizingMask = [.width]
-            syncTextWidth()
-            textContainer.size = NSSize(width: max(1, textView.frame.width - 2 * textView.textContainerInset.width), height: CGFloat.greatestFiniteMagnitude)
-        } else {
-            scrollView.hasHorizontalScroller = true
-            textContainer.widthTracksTextView = false
-            textContainer.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            textView.isHorizontallyResizable = true
-            textView.autoresizingMask = []
-        }
+        scrollView.hasHorizontalScroller = false
+        scrollView.horizontalScrollElasticity = .none
+        textContainer.widthTracksTextView = true
+        textContainer.lineBreakMode = .byWordWrapping // a word wider than the line is still broken by character
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
         ruler.updateThickness()
         syncTextWidth()
     }
@@ -349,11 +343,11 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
 
     /// On current macOS the line-number ruler overlays the clip view and is accounted for with a content inset,
     /// so the text view must be narrower than the clip view by that inset or wrapped text runs under the edge.
-    private func syncTextWidth() {
-        guard Prefs.wrapLines else { return }
+    /// Always taken from the clip view's current bounds, never from a cached size.
+    func syncTextWidth() {
         let clip = scrollView.contentView
-        let width = clip.frame.width - clip.contentInsets.left - clip.contentInsets.right
-        guard width > 100, abs(textView.frame.width - width) > 0.5 else { return }
+        let width = clip.bounds.width - clip.contentInsets.left - clip.contentInsets.right
+        guard width > 1, abs(textView.frame.width - width) > 0.5 else { return }
         textView.setFrameSize(NSSize(width: width, height: textView.frame.height))
     }
 
@@ -387,5 +381,22 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
 
     func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         splitView.bounds.width > 520 ? min(proposedMaximumPosition, splitView.bounds.width - 240) : proposedMaximumPosition
+    }
+}
+
+/// Keeps the text from ever sliding sideways (two-finger swipe, find jumps, scrollRangeToVisible).
+final class HorizontalLockClipView: NSClipView {
+    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+        var rect = super.constrainBoundsRect(proposedBounds)
+        rect.origin.x = -contentInsets.left
+        return rect
+    }
+
+    override func setBoundsOrigin(_ newOrigin: NSPoint) {
+        super.setBoundsOrigin(NSPoint(x: -contentInsets.left, y: newOrigin.y))
+    }
+
+    override func scroll(to newOrigin: NSPoint) {
+        super.scroll(to: NSPoint(x: -contentInsets.left, y: newOrigin.y))
     }
 }

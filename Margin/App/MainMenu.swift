@@ -136,7 +136,6 @@ enum MainMenu {
     private static func viewMenu(_ t: AppDelegate) -> NSMenu {
         let m = NSMenu(title: "View")
         add(m, "Show Line Numbers", "toggleLineNumbers:", target: t)
-        add(m, "Wrap Lines", "toggleWrapLines:", target: t)
         add(m, "Use Monospaced Font", "toggleMonospaced:", target: t)
         m.addItem(.separator())
         add(m, "Bigger", "biggerFont:", "+", [.command], target: t)

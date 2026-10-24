@@ -28,10 +28,10 @@ It does not turn your text into rich text. It does not change straight quotes in
 | Cmd-- | Smaller text |
 | Cmd-0 | Normal text size |
 
-The View menu also has: Show Line Numbers, Wrap Lines, Use Monospaced Font. Your choices are remembered. Smart quotes, smart dashes and auto-correct are OFF. You can turn them on in Edit > Substitutions.
+The View menu also has: Show Line Numbers (off by default), Use Monospaced Font. Text always wraps to the window. Your choices are remembered. Smart quotes, smart dashes and auto-correct are OFF. You can turn them on in Edit > Substitutions.
 
 ## Copy for LLM
-Select some text and press Shift-Cmd-C (or click the clipboard button in the toolbar). Margin copies the file path, the line numbers, and the text in a code block, like this:
+Select some text and press Shift-Cmd-C. Margin copies the file path, the line numbers, and the text in a code block, like this:
 
 ````
 /Users/tyler/notes/plan.md lines 12-20:

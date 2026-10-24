@@ -546,42 +546,8 @@ struct FileSignature: Equatable {
     }
 }
 
-final class MarginWindowController: NSWindowController, NSToolbarDelegate {
-    private static let copyItemID = NSToolbarItem.Identifier("CopyForLLM")
-
-    override init(window: NSWindow?) {
-        super.init(window: window)
-        let toolbar = NSToolbar(identifier: "MarginToolbar")
-        toolbar.delegate = self
-        toolbar.allowsUserCustomization = false
-        toolbar.displayMode = .iconOnly
-        window?.toolbar = toolbar
-    }
-
-    required override init?(coder: NSCoder) { fatalError("not used") }
-
+final class MarginWindowController: NSWindowController {
     override func newWindowForTab(_ sender: Any?) {
         NSDocumentController.shared.newDocument(sender)
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.copyItemID]
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.copyItemID]
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard itemIdentifier == Self.copyItemID else { return nil }
-        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        item.label = "Copy for LLM"
-        item.paletteLabel = "Copy for LLM"
-        item.toolTip = "Copy for LLM (Shift-Cmd-C): path, line numbers and selected text"
-        item.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Copy for LLM")
-        item.target = nil
-        item.action = #selector(TextDocument.copyForLLM(_:))
-        return item
     }
 }
