@@ -130,6 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         alert.runModal()
     }
 
+    // No help book: Help points at the docs on GitHub.
+    private static let repo = "https://github.com/tszaks/margin"
+    @objc func openHelp(_ sender: Any?) { open(Self.repo + "#readme") }
+    @objc func openAgentGuide(_ sender: Any?) { open(Self.repo + "/blob/main/docs/agents.md") }
+    @objc func openIssues(_ sender: Any?) { open(Self.repo + "/issues") }
+    private func open(_ string: String) { if let url = URL(string: string) { NSWorkspace.shared.open(url) } }
+
     @objc func toggleLineNumbers(_ sender: Any?) { Prefs.showLineNumbers.toggle() }
     @objc func toggleMonospaced(_ sender: Any?) { Prefs.monospaced.toggle() }
     @objc func biggerFont(_ sender: Any?) { Prefs.fontSize += 1 }

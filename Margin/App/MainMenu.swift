@@ -170,7 +170,10 @@ enum MainMenu {
 
     private static func helpMenu(_ t: AppDelegate) -> NSMenu {
         let m = NSMenu(title: "Help")
-        add(m, "Margin Help", "showHelp:", "?")
+        add(m, "Margin Help", "openHelp:", "?", target: t)
+        add(m, "Using Margin with AI Agents", "openAgentGuide:", target: t)
+        m.addItem(.separator())
+        add(m, "Report an Issue", "openIssues:", target: t)
         return m
     }
 }
