@@ -72,7 +72,7 @@ nonisolated enum TextFileCodecError: LocalizedError, Sendable {
 
     var failureReason: String? {
         switch self {
-        case .binary: return "The file contains NUL bytes, so it is not a text file. Margin only opens text files."
+        case .binary: return "This looks like a binary file. It contains NUL bytes, so Margin cannot open it as text."
         case .undecodable: return "None of the supported text encodings fit this file."
         }
     }

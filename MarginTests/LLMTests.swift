@@ -1,4 +1,5 @@
 import XCTest
+import UniformTypeIdentifiers
 @testable import Margin
 
 final class CopyForLLMTests: XCTestCase {
@@ -155,5 +156,25 @@ final class TextStatsTests: XCTestCase {
         XCTAssertEqual(r.words, 4)
         XCTAssertEqual(r.characters, 20)
         XCTAssertEqual(TextStats.count("" as NSString).words, 0)
+    }
+}
+
+final class DocumentTypesTests: XCTestCase {
+    /// The untitled Save panel builds its File Format menu from these.
+    @MainActor
+    func testSavePanelOffersMarkdownAndPlainText() {
+        let types = TextDocument().writableTypes(for: .saveAsOperation)
+        XCTAssertTrue(types.contains("net.daringfireball.markdown"), "\(types)")
+        XCTAssertTrue(types.contains("public.plain-text"), "\(types)")
+        XCTAssertEqual(NSDocumentController.shared.defaultType, "net.daringfireball.markdown", "new documents default to Markdown")
+        XCTAssertEqual(UTType("net.daringfireball.markdown")?.preferredFilenameExtension, "md")
+        XCTAssertEqual(UTType("public.plain-text")?.preferredFilenameExtension, "txt")
+    }
+
+    @MainActor
+    func testNewDocumentIsMarkdown() {
+        let doc = TextDocument()
+        XCTAssertEqual(doc.kind, .markdown)
+        XCTAssertNil(doc.fileURL)
     }
 }

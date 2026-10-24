@@ -139,7 +139,10 @@ enum MainMenu {
         add(m, "Wrap Lines", "toggleWrapLines:", target: t)
         add(m, "Use Monospaced Font", "toggleMonospaced:", target: t)
         m.addItem(.separator())
-        add(m, "Bigger", "biggerFont:", "+", target: t)
+        add(m, "Bigger", "biggerFont:", "+", [.command], target: t)
+        // Cmd-= (no Shift) matches the item above; this alternate makes Cmd-Shift-= (a typed "+") work too.
+        let shifted = add(m, "Bigger", "biggerFont:", "+", [.command, .shift], target: t)
+        shifted.isAlternate = true
         add(m, "Smaller", "smallerFont:", "-", target: t)
         add(m, "Actual Size", "actualSizeFont:", "0", target: t)
         m.addItem(.separator())
