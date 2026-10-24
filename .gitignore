@@ -1,7 +1,20 @@
+# macOS
 .DS_Store
+
+# Xcode and SwiftPM
 build/
 DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
 .swiftpm/
 Margin.xcodeproj/
+*.xcresult
+
+# Release and scratch artifacts
+*.zip
+*.sha256
+*.dmg
+*.pkg
+/tmp/
+/release/
+*.log
