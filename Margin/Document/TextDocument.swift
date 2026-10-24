@@ -360,6 +360,11 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         return count
     }
 
+    private func closeOpenUndoGroups() {
+        guard let um = undoManager else { return }
+        while um.groupingLevel > 0 { um.endUndoGrouping() }
+    }
+
     /// Replaces the text with what is on disk, as a single undo step named "Reload from Disk".
     func reload(from data: Data, url: URL) {
         let decoded: DecodedText
@@ -384,8 +389,12 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
 
         isApplyingExternalText = true
         if oldRange.length > 0 || !replacement.isEmpty {
+            // Timer-driven edits get no "end of event", so an implicit undo group can stay open and swallow
+            // several reloads. Close it first, and close ours after, so every reload is its own undo step.
+            closeOpenUndoGroups()
             undoManager?.beginUndoGrouping()
             if let tv = editor?.textView {
+                tv.breakUndoCoalescing()
                 if tv.shouldChangeText(in: oldRange, replacementString: replacement) {
                     textStorage.beginEditing()
                     textStorage.replaceCharacters(in: oldRange, with: NSAttributedString(string: replacement))
@@ -393,12 +402,14 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
                     tv.didChangeText()
                     undoManager?.setActionName("Reload from Disk")
                 }
+                tv.breakUndoCoalescing()
             } else {
                 textStorage.beginEditing()
                 textStorage.replaceCharacters(in: oldRange, with: NSAttributedString(string: replacement))
                 textStorage.endEditing()
             }
             undoManager?.endUndoGrouping()
+            closeOpenUndoGroups()
         }
         isApplyingExternalText = false
 

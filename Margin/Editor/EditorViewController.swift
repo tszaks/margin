@@ -268,20 +268,28 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
         textView.setSelectedRange(NSRange(location: start + col, length: 0))
         view.window?.makeFirstResponder(textView)
         centerSelection(at: start)
-        DispatchQueue.main.async { [weak self] in self?.centerSelection(at: start) }
+        // The window may not have its final size or layout yet; repeat once the run loop has caught up.
+        for delay in [0.0, 0.15, 0.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.tornDown, self.textView.selectedRange().location == start + col else { return }
+                self.centerSelection(at: start)
+            }
+        }
     }
 
+    /// Scrolls so the line containing `offset` sits in the middle of the visible area.
     private func centerSelection(at offset: Int) {
         let ns = document.nsText
         guard ns.length > 0 else { return }
         let char = min(offset, ns.length - 1)
         layoutManager.ensureLayout(forCharacterRange: NSRange(location: char, length: 1))
+        textView.sizeToFit()
         let glyph = layoutManager.glyphIndexForCharacter(at: char)
         let rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let clip = scrollView.contentView
         let targetY = rect.midY + textView.textContainerOrigin.y - clip.bounds.height / 2
-        let maxY = max(0, textView.frame.height - clip.bounds.height)
-        clip.scroll(to: NSPoint(x: 0, y: max(0, min(targetY, maxY))))
+        let wanted = NSRect(x: 0, y: max(0, targetY), width: clip.bounds.width, height: clip.bounds.height)
+        clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
         scrollView.reflectScrolledClipView(clip)
     }
 

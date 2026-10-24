@@ -1,0 +1,143 @@
+#!/bin/bash
+# margin: open files in the Margin editor, and read what Margin has open.
+# Needs nothing but macOS built-ins.
+#
+# Test override: MARGIN_APP=/path/to/Margin.app makes `open` use that exact build.
+
+STATE="$HOME/Library/Application Support/Margin/state.json"
+BUNDLE_ID="com.szakacsmedia.margin"
+
+usage() {
+cat <<'USAGE'
+margin - open files in the Margin editor, and see what is open in it
+
+Usage:
+  margin                         open Margin
+  margin FILE[:LINE[:COL]] ...   open files; FILE:42 jumps to line 42, FILE:42:7 to line 42 column 7
+  margin new FILE                create FILE if missing (never overwrites), then open it
+  margin current                 print state.json: front file, cursor, selection, all open files
+  margin current --path          print only the front file path
+  margin current --selection     print only the selected text
+  margin --help
+
+For LLM agents:
+  See what Tyler has open:     margin current
+  Just the file he is in:      margin current --path
+  What he highlighted:         margin current --selection
+  Show him a place in a file:  margin /abs/path/notes.md:120
+  Edits you make to an open file appear live in his window. He can undo them with Cmd-Z.
+  The same JSON is always in: ~/Library/Application Support/Margin/state.json
+  If Margin is not running, "margin current" prints {"app":"Margin","running":false}.
+USAGE
+}
+
+die() { echo "margin: $*" >&2; exit 1; }
+
+# Percent-encode a string byte by byte (keeps / . ~ _ - and alphanumerics).
+urlencode() {
+  local LC_ALL=C s="$1" out="" c i hex
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      [a-zA-Z0-9.~_/-]) out+="$c" ;;
+      *) printf -v hex '%%%02X' $(( $(printf '%d' "'$c") & 255 )); out+="$hex" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
+abspath() {
+  local p="$1" dir base
+  case "$p" in
+    "~") p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+  esac
+  if [ -d "$p" ]; then (cd "$p" && pwd); return; fi
+  dir="$(dirname -- "$p")"; base="$(basename -- "$p")"
+  [ -d "$dir" ] || return 1
+  printf '%s/%s\n' "$(cd "$dir" && pwd)" "$base"
+}
+
+open_url() {
+  if [ -n "$MARGIN_APP" ]; then
+    /usr/bin/open -a "$MARGIN_APP" "$1"
+  else
+    /usr/bin/open "$1"
+  fi
+}
+
+open_app() {
+  if [ -n "$MARGIN_APP" ]; then /usr/bin/open -a "$MARGIN_APP"; else /usr/bin/open -b "$BUNDLE_ID" || die "could not open Margin (is it installed in /Applications?)"; fi
+}
+
+state_running() {
+  [ -f "$STATE" ] || return 1
+  local running pid comm
+  running="$(/usr/bin/plutil -extract running raw -o - "$STATE" 2>/dev/null)" || return 1
+  [ "$running" = "true" ] || return 1
+  pid="$(/usr/bin/plutil -extract pid raw -o - "$STATE" 2>/dev/null)" || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  comm="$(ps -p "$pid" -o comm= 2>/dev/null)"
+  case "$comm" in *Margin*) return 0 ;; *) return 1 ;; esac
+}
+
+cmd_current() {
+  local mode="${1:-}"
+  if ! state_running; then
+    case "$mode" in
+      "") printf '{"app":"Margin","running":false}\n' ;;
+      --path|--selection) : ;;
+      *) die "unknown option for current: $mode" ;;
+    esac
+    return 0
+  fi
+  case "$mode" in
+    "") cat "$STATE" ;;
+    --path) /usr/bin/plutil -extract front.path raw -o - "$STATE" 2>/dev/null || true; echo ;;
+    --selection) /usr/bin/plutil -extract front.selection.text raw -o - "$STATE" 2>/dev/null || true ;;
+    *) die "unknown option for current: $mode" ;;
+  esac
+}
+
+open_one() {
+  local arg="$1" file line="" col="" full rest
+  full="$arg"
+  if [ -e "$arg" ]; then
+    file="$arg"
+  elif [[ "$arg" =~ ^(.+):([0-9]+):([0-9]+)$ ]] && [ -e "${BASH_REMATCH[1]}" ]; then
+    file="${BASH_REMATCH[1]}"; line="${BASH_REMATCH[2]}"; col="${BASH_REMATCH[3]}"
+  elif [[ "$arg" =~ ^(.+):([0-9]+)$ ]] && [ -e "${BASH_REMATCH[1]}" ]; then
+    file="${BASH_REMATCH[1]}"; line="${BASH_REMATCH[2]}"
+  else
+    file="$arg"
+    rest="$arg"
+    [[ "$arg" =~ ^(.+):([0-9]+)(:[0-9]+)?$ ]] && file="${BASH_REMATCH[1]}"
+    die "no such file: $file (to create it, run: margin new \"$file\")"
+  fi
+  [ -d "$file" ] && die "$file is a folder; Margin opens files"
+  local abs url
+  abs="$(abspath "$file")" || die "cannot resolve path: $file"
+  url="margin://open?path=$(urlencode "$abs")"
+  [ -n "$line" ] && url+="&line=$line"
+  [ -n "$col" ] && url+="&column=$col"
+  open_url "$url" || die "could not ask Margin to open $abs"
+}
+
+case "${1:-}" in
+  "") open_app ;;
+  -h|--help|help) usage ;;
+  current|--current) shift; cmd_current "${1:-}" ;;
+  new)
+    shift
+    [ $# -ge 1 ] || die "usage: margin new FILE"
+    for f in "$@"; do
+      dir="$(dirname -- "$f")"
+      mkdir -p -- "$dir" || die "cannot create folder $dir"
+      [ -e "$f" ] || : > "$f" || die "cannot create $f"
+      open_one "$f"
+    done
+    ;;
+  *)
+    for f in "$@"; do open_one "$f"; done
+    ;;
+esac
