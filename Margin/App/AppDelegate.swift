@@ -102,6 +102,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Links the bundled `margin` script into ~/.local/bin. Replaces only an existing symlink, never a real file.
+    @objc func installCommandLineTool(_ sender: Any?) {
+        let fm = FileManager.default
+        let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin")
+        let link = dir.appendingPathComponent("margin")
+        let alert = NSAlert()
+        do {
+            guard let source = Bundle.main.url(forResource: "margin", withExtension: nil) else {
+                throw NSError(domain: "Margin", code: 4, userInfo: [NSLocalizedDescriptionKey: "This copy of Margin does not contain the command line tool."])
+            }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let type = (try? fm.attributesOfItem(atPath: link.path))?[.type] as? FileAttributeType {
+                guard type == .typeSymbolicLink else {
+                    throw NSError(domain: "Margin", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(link.path) already exists and is not a link, so Margin left it alone."])
+                }
+                try fm.removeItem(at: link)
+            }
+            try fm.createSymbolicLink(at: link, withDestinationURL: source)
+            alert.messageText = "Installed the margin command"
+            alert.informativeText = "\(link.path) now points to this copy of Margin.\n\nIf Terminal cannot find `margin`, add ~/.local/bin to your PATH by putting this line in ~/.zshrc:\n\nexport PATH=\"$HOME/.local/bin:$PATH\""
+        } catch {
+            alert.alertStyle = .warning
+            alert.messageText = "Could not install the margin command"
+            alert.informativeText = error.localizedDescription
+        }
+        alert.runModal()
+    }
+
     @objc func toggleLineNumbers(_ sender: Any?) { Prefs.showLineNumbers.toggle() }
     @objc func toggleMonospaced(_ sender: Any?) { Prefs.monospaced.toggle() }
     @objc func biggerFont(_ sender: Any?) { Prefs.fontSize += 1 }

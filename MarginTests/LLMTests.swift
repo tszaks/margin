@@ -143,8 +143,8 @@ final class StateModelTests: XCTestCase {
 
 final class MarginURLTests: XCTestCase {
     func testParseWithLineAndColumn() {
-        let url = URL(string: "margin://open?path=%2FUsers%2Ftyler%2FMy%20Notes%2Fa%26b.md&line=42&column=7")!
-        XCTAssertEqual(MarginURL.parse(url), MarginOpenRequest(path: "/Users/tyler/My Notes/a&b.md", line: 42, column: 7))
+        let url = URL(string: "margin://open?path=%2FUsers%2Fyou%2FMy%20Notes%2Fa%26b.md&line=42&column=7")!
+        XCTAssertEqual(MarginURL.parse(url), MarginOpenRequest(path: "/Users/you/My Notes/a&b.md", line: 42, column: 7))
     }
 
     func testParsePathOnly() {

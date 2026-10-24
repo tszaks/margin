@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD=/tmp/margin-builder/release
+BUILD="${TMPDIR:-/tmp}/margin-build/release"
 APP_SRC="$BUILD/Build/Products/Release/Margin.app"
 APP_DST="/Applications/Margin.app"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
@@ -46,11 +46,11 @@ echo "==> Registering with Launch Services"
 
 echo "==> Linking the margin command"
 mkdir -p "$HOME/.local/bin"
-ln -sfn "$REPO/cli/margin" "$HOME/.local/bin/margin"
+ln -sfn "$APP_DST/Contents/Resources/margin" "$HOME/.local/bin/margin"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) echo "NOTE: $HOME/.local/bin is not on your PATH. Add this line to ~/.zshrc:  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
 esac
 
 echo "Done. Open it with:  margin  (or open -a Margin)"
-echo "To make Margin the default for .md and .txt:  swift $REPO/scripts/set-default-app.swift"
+echo "To make Margin the default for .md and .txt:  swift \"$REPO/scripts/set-default-app.swift\""

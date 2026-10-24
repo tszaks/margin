@@ -37,6 +37,8 @@ enum MainMenu {
         let m = NSMenu(title: "Margin")
         add(m, "About Margin", "orderFrontStandardAboutPanel:")
         m.addItem(.separator())
+        add(m, "Install Command Line Tool…", "installCommandLineTool:", target: t)
+        m.addItem(.separator())
         let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         let servicesMenu = NSMenu(title: "Services")
         services.submenu = servicesMenu

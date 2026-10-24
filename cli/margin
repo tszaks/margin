@@ -21,11 +21,11 @@ Usage:
   margin --help
 
 For LLM agents:
-  See what Tyler has open:     margin current
-  Just the file he is in:      margin current --path
-  What he highlighted:         margin current --selection
-  Show him a place in a file:  margin /abs/path/notes.md:120
-  Edits you make to an open file appear live in his window. He can undo them with Cmd-Z.
+  See what the user has open:   margin current
+  Just the file they are in:    margin current --path
+  What they highlighted:        margin current --selection
+  Show them a place in a file:  margin /abs/path/notes.md:120
+  Edits you make to an open file appear live in their window. They can undo them with Cmd-Z.
   The same JSON is always in: ~/Library/Application Support/Margin/state.json
   If Margin is not running, "margin current" prints {"app":"Margin","running":false}.
 USAGE

@@ -7,7 +7,7 @@ final class MarginTextView: NSTextView {
         return ok
     }
 
-    // Persist the choices Tyler makes in the Edit menu (Substitutions and Spelling).
+    // Persist the choices the user makes in the Edit menu (Substitutions and Spelling).
     override func toggleAutomaticQuoteSubstitution(_ sender: Any?) { super.toggleAutomaticQuoteSubstitution(sender); Prefs.save(from: self) }
     override func toggleAutomaticDashSubstitution(_ sender: Any?) { super.toggleAutomaticDashSubstitution(sender); Prefs.save(from: self) }
     override func toggleAutomaticTextReplacement(_ sender: Any?) { super.toggleAutomaticTextReplacement(sender); Prefs.save(from: self) }
