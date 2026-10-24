@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # macos-26 is an arm64 image with macOS 26.x and Xcode 26.x (default Xcode 26.6 as of 2026-10), so the
+    # macOS 26 deployment target builds and the unit tests run natively on a macOS 26 host.
+    # Source: https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build and test
+        # -skipPackagePluginValidation: swift-markdown is the only package; this keeps CI non-interactive.
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project Margin.xcodeproj \
+            -scheme Margin \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/dd \
+            -skipPackagePluginValidation \
+            | tee build/xcodebuild.log | tail -40
+
+      - name: Upload log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log

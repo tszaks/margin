@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Margin does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If Margin lost or changed the text of a file, please say so in the title. Those bugs are the highest priority.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps are best. A small sample file helps a lot (attach it, or paste the text).
+      placeholder: |
+        1. Open a file with ...
+        2. Type ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.5.1"
+    validations:
+      required: true
+  - type: input
+    id: margin-version
+    attributes:
+      label: Margin version
+      description: Margin > About Margin
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: encoding
+    attributes:
+      label: File encoding and line endings
+      description: Shown in the status bar at the bottom of the window. Fill this in if the bug involves a particular file.
+      placeholder: "UTF-8 / LF"
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Was an AI agent or another program editing the file at the time?
+      options:
+        - "No"
+        - "Yes"
+        - "Not sure"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, crash reports (Console.app > Crash Reports), or notes.
