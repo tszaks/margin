@@ -4,7 +4,8 @@ import AppKit
 /// declared in Info.plist. Binary files are still refused by the codec with a clear message.
 final class MarginDocumentController: NSDocumentController {
     override func typeForContents(of url: URL) throws -> String {
-        if let type = try? super.typeForContents(of: url), documentClass(forType: type) != nil {
+        // public.data is declared only so Finder can open extensionless files here; keep treating them as plain text.
+        if let type = try? super.typeForContents(of: url), type != "public.data", documentClass(forType: type) != nil {
             return type
         }
         return "public.plain-text"

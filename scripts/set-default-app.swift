@@ -10,7 +10,7 @@ guard FileManager.default.fileExists(atPath: appURL.path) else {
     exit(1)
 }
 
-var types: [UTType] = [.plainText]
+var types: [UTType] = [.plainText, .data]  // .data = files with no extension
 if let markdown = UTType("net.daringfireball.markdown") { types.insert(markdown, at: 0) }
 
 var pending = types.count

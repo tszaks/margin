@@ -36,6 +36,16 @@
 			<array><string>public.plain-text</string></array>
 			<key>NSDocumentClass</key><string>$(PRODUCT_MODULE_NAME).TextDocument</string>
 		</dict>
+		<dict>
+			<!-- Files with no extension (keys, Dockerfile, .env). macOS calls them public.data.
+			     MarginDocumentController opens them as plain text; binaries are refused by the codec. -->
+			<key>CFBundleTypeName</key><string>Other File</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array><string>public.data</string></array>
+			<key>NSDocumentClass</key><string>$(PRODUCT_MODULE_NAME).TextDocument</string>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
