@@ -4,9 +4,18 @@ All notable changes to Margin are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-15
+
+Open **Margin → Settings…** with **⌘,** to adjust the editor, change typing preferences or connect an MCP client.
+
 ### Added
-- Margin > Settings… (⌘,) groups editor and typing preferences and lets you copy MCP configurations for local folders and SSH hosts.
-- Optional SSH and MCP control for Margin on macOS and shared text folders on Linux. Edit a remote copy in Margin and send it back with a revision check.
+- **Editor and Typing** bring font controls, a live text sample, line numbers, Markdown preview, spelling and substitutions into one window.
+- **Agents** lets you choose a local folder or SSH host and copy a configuration into your MCP client. File creation and editing are off by default.
+- **Remote editing** lets you open a copy of a document from a Linux host in Margin, then send it back over SSH. A revision check protects newer remote edits.
+
+### Installation
+
+Download `Margin-1.1.0.zip`, unzip it and drag Margin into Applications. Requires macOS 26 or later. The optional remote tools require Python 3.9 or later. See the [SSH and MCP setup guide](https://github.com/tszaks/margin/blob/v1.1.0/docs/remote.md).
 
 ## [1.0.0] - 2026-10-24
 

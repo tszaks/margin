@@ -269,7 +269,7 @@ class Server:
             if not isinstance(version, str):
                 return failure(-32602, "Missing protocolVersion", rid)
             result = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
-                      "serverInfo": {"name": "margin", "version": "1.0.0"},
+                      "serverInfo": {"name": "margin", "version": "1.1.0"},
                       "capabilities": {"tools": {}}}
             self.phase = "initializing"
         elif self.phase != "ready":
