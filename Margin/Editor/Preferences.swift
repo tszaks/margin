@@ -24,7 +24,7 @@ enum Prefs {
         ])
     }
 
-    private static func changed() { NotificationCenter.default.post(name: .marginPrefsChanged, object: nil) }
+    static func changed() { NotificationCenter.default.post(name: .marginPrefsChanged, object: nil) }
 
     static var fontSize: Double {
         get { max(8, min(48, d.double(forKey: "fontSize"))) }

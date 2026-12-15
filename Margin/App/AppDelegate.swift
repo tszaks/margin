@@ -1,6 +1,7 @@
 import AppKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWindowDelegate {
+    private(set) var settingsWindow: NSWindow?
     private let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -93,6 +94,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     // MARK: - Actions
+
+    @objc func showSettings(_ sender: Any?) {
+        if settingsWindow == nil {
+            let window = SettingsWindow.make { [weak self] in self?.installCommandLineTool(nil) }
+            window.delegate = self
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === settingsWindow { settingsWindow = nil }
+    }
 
     @objc func newTab(_ sender: Any?) {
         if let wc = NSApp.keyWindow?.windowController as? MarginWindowController {

@@ -5,6 +5,7 @@ All notable changes to Margin are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Margin > Settings… (⌘,) groups editor and typing preferences and lets you copy MCP configurations for local folders and SSH hosts.
 - Optional SSH and MCP control for Margin on macOS and shared text folders on Linux. Edit a remote copy in Margin and send it back with a revision check.
 
 ## [1.0.0] - 2026-10-24

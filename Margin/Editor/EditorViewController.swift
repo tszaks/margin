@@ -143,6 +143,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSSplitV
     // MARK: - Preferences
 
     private func prefsChanged() {
+        Prefs.apply(to: textView)
         applyWrap()
         scrollView.rulersVisible = Prefs.showLineNumbers
         document.refreshStyling()

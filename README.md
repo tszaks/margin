@@ -124,6 +124,12 @@ Make sure `~/.local/bin` is on your `PATH` (add `export PATH="$HOME/.local/bin:$
 
 To make Margin the app that opens `.md` and `.txt` files, run `swift scripts/set-default-app.swift` from a checkout, or use Finder's Get Info > Open with > Change All.
 
+## Settings
+
+Choose **Margin > Settings…** or press **⌘,**. The **Editor** pane previews the font and text size and controls line numbers and Markdown preview. **Typing** groups spelling, grammar and substitutions. These preferences also follow changes in the Edit and View menus.
+
+In **Agents**, choose a local folder or enter an SSH host and folder, then copy the MCP configuration into your client. File creation and editing are off by default. See [Remote setup](docs/remote.md) for the target requirements.
+
 ## Remote control
 
 An agent on a VM can ask Margin on your Mac to show a line, read the selection or edit a shared file. In the other direction, you can open a copy of a Linux file in Margin, edit it and send it back over SSH. Linux runs the headless companion. The editor window stays on the Mac.

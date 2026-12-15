@@ -9,6 +9,14 @@ Use the Mac as the target to work with a live editor. Use a Linux host such as a
 
 The optional companion needs Python 3.9+ on the target. There are no pip packages. The Mac CLI wrappers also need Python 3.9+ locally. The normal editor and local file commands work without Python. Use an existing SSH connection with a verified host key and noninteractive authentication. The examples use SSH aliases `vm` and `my-mac`. Replace them and the example paths with your own.
 
+## Copy the configuration from Settings
+
+On the Mac, press **⌘,** and select **Agents**. Choose **This Mac** and a folder, or **SSH host** and enter the alias and folder on the target. For SSH, install the companion on that host first. Use an absolute path or one relative to the SSH login directory.
+
+**Copy Configuration** copies the JSON for a stdio client. It uses this app’s bundled command, so the optional command-line link is unnecessary. Paste the `margin` entry into your client's existing `mcpServers` object if it already has one.
+
+The file editing switch applies to the configuration you copy. It resets when you change targets or close Settings. Copying never contacts a host, edits a client configuration or changes a running session. To remove access, remove the entry from the client and close its session.
+
 ## From a Mac to an AWS VM or other Linux machine
 
 From this checkout, copy the one companion file into the SSH user's home directory. The target needs no GUI.
