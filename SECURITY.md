@@ -32,4 +32,4 @@ Margin opens files you choose and shows Markdown in a locked-down preview. These
 - Data loss: a bug that silently drops or corrupts the text of a file. These are treated as high priority even when they are not exploitable.
 - The `margin://` URL scheme and the `margin` command opening or exposing more than intended.
 
-Margin makes no network requests of its own. See the FAQ in the [README](README.md#faq).
+The optional [remote companion](docs/remote.md) uses SSH and MCP over standard input and output. Please report any way to escape the shared folder, expose unrelated tabs or write without permission. See the [FAQ](README.md#faq) for network behavior.

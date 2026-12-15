@@ -11,6 +11,8 @@ In short:
 
 ## What is open: `state.json`
 
+For a remote session, see [SSH and MCP setup](remote.md). Use `margin_current` on Mac and `margin_read` for the saved text on either platform. Pass the returned revision to `margin_write` when writes are enabled.
+
 Margin writes `~/Library/Application Support/Margin/state.json` and rewrites it within about 150 ms of anything that changes it: switching windows or tabs, moving the cursor, changing the selection, editing, saving, opening, closing. It is written atomically (temp file, then rename), so you never read half a file.
 
 `margin current` prints this file. If Margin is not running it prints `{"app":"Margin","running":false}` instead, so one command is always safe to call.

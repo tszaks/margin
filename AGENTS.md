@@ -8,6 +8,7 @@ This file is for AI agents that work **on** Margin's code. If you are an agent t
 - The project file comes from `project.yml`: `xcodegen generate`. The `.xcodeproj` is git-ignored. New, removed or renamed Swift files need `xcodegen generate` before they build.
 - Build: `xcodebuild -project Margin.xcodeproj -scheme Margin -configuration Debug -derivedDataPath build/dd build`
 - Test: the same command with `test` instead of `build`, plus `-destination 'platform=macOS'`. Run the **whole** suite before you say something works.
+- Test the optional SSH/MCP companion with `python3 -B cli/test_margin_remote.py` on macOS or Linux. Keep its Python standard-library code in `cli/margin_remote.py` separate from the native app and local editor commands.
 - Logic that does not need AppKit lives in pure types and is unit tested in `MarginTests/`: `TextFileCodec`, `LineTable`, `CopyForLLM`, `MarginState`/`TextPosition`, `MarkdownTokenizer`, `MarginURL`, `LinkRouter`. Prefer adding logic there over adding it to a view controller.
 - Install a Release build to `/Applications` (registers it, links the CLI): `scripts/install.sh`. Make Margin the default app for `.md`/`.txt`: `swift scripts/set-default-app.swift`. Both change the user's machine; do not run them unless asked.
 - Release builds, signing and notarization: `scripts/release.sh` and [docs/releasing.md](docs/releasing.md). Do not run the notarization step or publish anything unless asked.

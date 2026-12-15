@@ -20,6 +20,8 @@ targets:
       - Margin
       - path: cli/margin
         buildPhase: resources
+      - path: cli/margin_remote.py
+        buildPhase: resources
     dependencies:
       - package: swift-markdown
         product: Markdown

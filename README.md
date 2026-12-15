@@ -119,8 +119,16 @@ Make sure `~/.local/bin` is on your `PATH` (add `export PATH="$HOME/.local/bin:$
 | `margin current` | Print what is open, as JSON |
 | `margin current --path` | Print only the front file's path |
 | `margin current --selection` | Print only the selected text |
+| `margin mcp --root ~/Notes` | Start an MCP session scoped to your notes |
+| `margin remote --host vm --root notes list` | List documents on an SSH host |
 
 To make Margin the app that opens `.md` and `.txt` files, run `swift scripts/set-default-app.swift` from a checkout, or use Finder's Get Info > Open with > Change All.
+
+## Remote control
+
+An agent on a VM can ask Margin on your Mac to show a line, read the selection or edit a shared file. In the other direction, you can open a copy of a Linux file in Margin, edit it and send it back over SSH. Linux runs the headless companion. The editor window stays on the Mac.
+
+The optional companion needs Python 3.9+ and uses only the standard library. File writes require `--write`. See [Remote setup](docs/remote.md) for both directions, an MCP configuration and the file limits.
 
 ## Keyboard shortcuts
 
@@ -150,7 +158,7 @@ The View menu also has Show Line Numbers (off by default) and Use Monospaced Fon
 TextEdit is fine for notes, but it makes you choose between rich text and plain text, it can change quotes and dashes, and it asks questions when a file changes on disk. Margin is plain text only, tells you nothing you do not need, and treats files changing under it (from an agent, a formatter, `git checkout`) as normal.
 
 **Does Margin phone home?**
-No. There is no analytics, no crash reporting and no update check. Margin makes no network requests of its own. The one exception is the preview pane: if your Markdown document contains an image with an `https://` address, the preview loads it, like any web page would. `http://` images are blocked, and the preview cannot run script.
+There is no analytics, crash reporting or update check. The preview can load `https://` images referenced in Markdown. It blocks `http://` images and scripts. When you explicitly run a remote command with `--host`, the companion uses SSH to contact that host. Margin never starts a network listener.
 
 **Where does Margin keep its settings and data?**
 - Preferences (font size, line numbers, preview): `~/Library/Preferences/com.szakacsmedia.margin.plist`

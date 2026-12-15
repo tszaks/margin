@@ -4,6 +4,9 @@ All notable changes to Margin are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Optional SSH and MCP control for Margin on macOS and shared text folders on Linux. Edit a remote copy in Margin and send it back with a revision check.
+
 ## [1.0.0] - 2026-10-24
 
 First public release.

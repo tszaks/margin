@@ -1,6 +1,6 @@
 #!/bin/bash
 # margin: open files in the Margin editor, and read what Margin has open.
-# Needs nothing but macOS built-ins.
+# The editor commands use only macOS built-ins. The optional remote companion uses Python 3.
 #
 # Test override: MARGIN_APP=/path/to/Margin.app makes `open` use that exact build.
 
@@ -18,6 +18,8 @@ Usage:
   margin current                 print state.json: front file, cursor, selection, all open files
   margin current --path          print only the front file path
   margin current --selection     print only the selected text
+  margin mcp --root DIR          serve MCP over stdin/stdout (optional, needs Python 3.9+)
+  margin remote --help           control a Mac or a headless workspace over SSH
   margin --help
 
 For LLM agents:
@@ -128,6 +130,13 @@ case "${1:-}" in
   "") open_app ;;
   -h|--help|help) usage ;;
   current|--current) shift; cmd_current "${1:-}" ;;
+  remote|mcp)
+    mode="$1"
+    shift
+    script="$(/bin/realpath "$0")" || die "cannot locate the CLI"
+    [ "$mode" = mcp ] && set -- "$@" mcp
+    exec python3 -I "${script%/*}/margin_remote.py" "$@"
+    ;;
   new)
     shift
     [ $# -ge 1 ] || die "usage: margin new FILE"

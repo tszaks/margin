@@ -11,6 +11,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  remote:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test SSH and MCP companion
+        run: python3 -B cli/test_margin_remote.py
+
   build-and-test:
     # macos-26 is an arm64 image with macOS 26.x and Xcode 26.x (default Xcode 26.6 as of 2026-10), so the
     # macOS 26 deployment target builds and the unit tests run natively on a macOS 26 host.
@@ -38,6 +48,11 @@ jobs:
             -derivedDataPath build/dd \
             -skipPackagePluginValidation \
             | tee build/xcodebuild.log | tail -40
+
+      - name: Check the bundled companion through a CLI symlink
+        run: |
+          ln -s "$PWD/build/dd/Build/Products/Debug/Margin.app/Contents/Resources/margin" build/margin
+          build/margin remote --root docs --headless list
 
       - name: Upload log on failure
         if: failure()
