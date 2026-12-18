@@ -33,6 +33,7 @@ It is also built for working with AI agents such as Claude Code, Codex and Curso
 - **Live Markdown styling** while you type: headings, bold, italic, code, links, lists.
 - **Optional preview pane** next to the text. Toggle it with Shift-Cmd-P. Local images show up; scripts never run.
 - **Status bar** with words, characters, line and column, encoding and line ending.
+- **First save.** Margin suggests an editable name from the first Markdown H1 or the first non-empty line, skipping YAML front matter and fenced code. File Format sets the extension.
 - **Autosave.** About one second after you stop typing, the file on disk is up to date.
 - **Light and dark**, with native macOS controls.
 
