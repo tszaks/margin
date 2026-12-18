@@ -46,6 +46,8 @@ All three only *schedule* a check. The check (`checkDiskForChanges`) is idempote
 
 ## Save and conflict model
 
+For untitled documents, `TextDocument.prepareSavePanel` asks `SuggestedFileName` for a base name from the current text. Only the panel’s name field changes. AppKit manages the format picker and extension.
+
 The rules, in order of importance:
 
 1. **Never overwrite bytes Margin has not seen.** Before every automatic save, Margin compares the file on disk with the bytes it last read or wrote. If they differ, the save is refused and the document goes into the *changed* conflict state.

@@ -186,6 +186,14 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         dirtyVsDisk = false
     }
 
+    override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {
+        guard super.prepareSavePanel(savePanel) else { return false }
+        if fileURL == nil, let name = SuggestedFileName.from(textStorage.string) {
+            savePanel.nameFieldStringValue = name
+        }
+        return true
+    }
+
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                        completionHandler: @escaping @MainActor @Sendable (Error?) -> Void) {
         super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
