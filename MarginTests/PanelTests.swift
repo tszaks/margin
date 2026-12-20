@@ -51,6 +51,56 @@ final class PanelTests: XCTestCase {
     }
 
     @MainActor
+    func testHelperEditShortcutsUseTheFieldEditor() throws {
+        let menu = MainMenu.buildForFilePanel()
+        let edit = try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu)
+        for (action, key) in [("undo:", "z"), ("redo:", "z"), ("cut:", "x"),
+                              ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a")] {
+            let item = try XCTUnwrap(edit.items.first { $0.action == NSSelectorFromString(action) }, action)
+            XCTAssertNil(item.target, "The first responder handles \(action)")
+            XCTAssertEqual(item.keyEquivalent, key)
+            XCTAssertEqual(item.keyEquivalentModifierMask, action == "redo:" ? [.command, .shift] : .command)
+        }
+    }
+
+    @MainActor
+    func testStalledOpenDoesNotBlockSaveInAnotherWindow() async throws {
+        let original = FilePanel.makeProcess
+        let first = NSWindow(), second = NSWindow()
+        var children: [Process] = []
+        defer {
+            FilePanel.makeProcess = original
+            for child in children where child.isRunning { child.terminate() }
+            first.orderOut(nil)
+            second.orderOut(nil)
+        }
+        FilePanel.makeProcess = {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            process.arguments = ["10"]
+            children.append(process)
+            return process
+        }
+        var callbacks = [String]()
+        let save = FilePanel.Request.save(name: "Draft", directory: nil, type: TextDocument.markdownTypeID)
+        FilePanel.present(.open, on: first) { _ in callbacks.append("first") }
+        FilePanel.present(save, on: first) { _ in callbacks.append("duplicate") }
+        FilePanel.present(save, on: second) { _ in callbacks.append("second") }
+        XCTAssertEqual(children.count, 2)
+        XCTAssertEqual(callbacks, ["duplicate"])
+        let firstSheet = try XCTUnwrap(first.attachedSheet)
+        if let sheet = second.attachedSheet {
+            second.endSheet(sheet)
+            for _ in 0..<100 where !callbacks.contains("second") { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertTrue(children[0].isRunning)
+            XCTAssertEqual(callbacks, ["duplicate", "second"])
+        } else { XCTFail("Save should have its own sheet") }
+        first.endSheet(firstSheet)
+        for _ in 0..<100 where !callbacks.contains("first") { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(callbacks, ["duplicate", "second", "first"])
+    }
+
+    @MainActor
     func testWindowlessOpenAllowsOnePickerAndCanCancelAndRetry() async throws {
         let original = FilePanel.makeProcess
         var children: [Process] = []

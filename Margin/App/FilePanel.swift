@@ -33,29 +33,33 @@ enum FilePanel {
         return process
     }
 
-    private static var active: Picker?
+    // nil is the shared slot for Open when there is no document window.
+    private static var active: [ObjectIdentifier?: Picker] = [:]
 
     static func present(_ request: Request, on window: NSWindow?, completion: @escaping (Selection?) -> Void) {
-        guard active == nil, window?.attachedSheet == nil else { completion(nil); return }
+        let key = window.map(ObjectIdentifier.init)
+        guard active[key] == nil, window?.attachedSheet == nil else { completion(nil); return }
         let wasFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
         let launch = Launch(request: request, wasFrontmost: wasFrontmost)
-        let picker = Picker(completion: completion)
-        active = picker
+        let picker = Picker(key: key, completion: completion)
+        active[key] = picker
         do {
             try picker.start(launch, on: window)
         } catch {
-            active = nil
+            active[key] = nil
             completion(nil)
             report(error, on: window)
         }
     }
 
     private final class Picker: NSObject {
+        let key: ObjectIdentifier?
         let process = makeProcess()
         let alert = NSAlert()
         let completion: (Selection?) -> Void
 
-        init(completion: @escaping (Selection?) -> Void) {
+        init(key: ObjectIdentifier?, completion: @escaping (Selection?) -> Void) {
+            self.key = key
             self.completion = completion
         }
 
@@ -83,10 +87,10 @@ enum FilePanel {
                 alert.window.makeKeyAndOrderFront(nil)
             }
             Task {
-                guard active === self else { return }
+                guard active[key] === self else { return }
                 let result = await exchange(data, input: input.fileHandleForWriting, output: output.fileHandleForReading)
                 // Cancellation may already have delivered the callback and started another picker.
-                guard active === self else { return }
+                guard active[key] === self else { return }
                 switch result {
                 case .success(let selection): finish(selection.urls.isEmpty ? nil : selection)
                 case .failure(let error):
@@ -97,13 +101,13 @@ enum FilePanel {
         }
 
         @objc func cancel() {
-            guard active === self else { return }
+            guard active[key] === self else { return }
             if process.isRunning { process.terminate() }
             finish(nil)
         }
 
         private func finish(_ selection: Selection?) {
-            active = nil
+            active[key] = nil
             if let parent = alert.window.sheetParent { parent.endSheet(alert.window) }
             else { alert.window.orderOut(nil) }
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == process.processIdentifier {
@@ -148,6 +152,7 @@ enum FilePanel {
             NSApp.activate(ignoringOtherApps: true)
         }
         NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = MainMenu.buildForFilePanel()
         NSApp.finishLaunching()
         var selection = Selection(urls: [])
         switch launch.request {
