@@ -78,7 +78,14 @@ enum MainMenu {
         return m
     }
 
-    private static func editMenu() -> NSMenu {
+    static func buildForFilePanel() -> NSMenu {
+        let main = NSMenu()
+        main.addItem(submenuItem(NSMenu(title: "Margin")))
+        main.addItem(submenuItem(editMenu(forFilePanel: true)))
+        return main
+    }
+
+    private static func editMenu(forFilePanel: Bool = false) -> NSMenu {
         let m = NSMenu(title: "Edit")
         add(m, "Undo", "undo:", "z")
         add(m, "Redo", "redo:", "z", [.command, .shift])
@@ -86,9 +93,12 @@ enum MainMenu {
         add(m, "Cut", "cut:", "x")
         add(m, "Copy", "copy:", "c")
         add(m, "Paste", "paste:", "v")
-        add(m, "Paste and Match Style", "pasteAsPlainText:", "v", [.command, .option, .shift])
-        add(m, "Delete", "delete:")
+        if !forFilePanel {
+            add(m, "Paste and Match Style", "pasteAsPlainText:", "v", [.command, .option, .shift])
+            add(m, "Delete", "delete:")
+        }
         add(m, "Select All", "selectAll:", "a")
+        if forFilePanel { return m }
         m.addItem(.separator())
         add(m, "Copy for LLM", "copyForLLM:", "c", [.command, .shift])
         m.addItem(.separator())

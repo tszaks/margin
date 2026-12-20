@@ -186,9 +186,34 @@ final class TextDocument: NSDocument, NSTextStorageDelegate {
         dirtyVsDisk = false
     }
 
+    private var suggestedName: String? {
+        fileURL == nil ? SuggestedFileName.from(textStorage.string) : nil
+    }
+
+    override func runModalSavePanel(for operation: NSDocument.SaveOperationType, delegate: Any?,
+                                    didSave selector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        let name = fileURL?.lastPathComponent ?? suggestedName ?? displayName ?? "Untitled"
+        let request = FilePanel.Request.save(name: name, directory: fileURL?.deletingLastPathComponent(),
+                                             type: fileType ?? Self.markdownTypeID)
+        FilePanel.present(request, on: windowForSheet) { [self] selection in
+            if !isClosed, let url = selection?.urls.first, let type = selection?.type {
+                // Cmd-S already owns an NSDocument activity. Starting another synchronous
+                // activity here would wait for the very delegate callback we owe AppKit.
+                continueActivity {
+                    save(to: url, ofType: type, for: operation, delegate: delegate,
+                         didSave: selector, contextInfo: contextInfo)
+                }
+            } else if let target = delegate as? NSObject, let selector {
+                typealias Callback = @convention(c) (AnyObject, Selector, AnyObject, Bool, UnsafeMutableRawPointer?) -> Void
+                let callback = unsafeBitCast(target.method(for: selector), to: Callback.self)
+                callback(target, selector, self, false, contextInfo)
+            }
+        }
+    }
+
     override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {
         guard super.prepareSavePanel(savePanel) else { return false }
-        if fileURL == nil, let name = SuggestedFileName.from(textStorage.string) {
+        if let name = suggestedName {
             savePanel.nameFieldStringValue = name
         }
         return true

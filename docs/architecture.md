@@ -46,7 +46,11 @@ All three only *schedule* a check. The check (`checkDiskForChanges`) is idempote
 
 ## Save and conflict model
 
-For untitled documents, `TextDocument.prepareSavePanel` asks `SuggestedFileName` for a base name from the current text. Only the panel’s name field changes. AppKit manages the format picker and extension.
+For first save and Save As, `TextDocument.runModalSavePanel` sends the proposed name, directory and file type to `FilePanel`. Untitled documents get an editable name from `SuggestedFileName` when possible. `MarginDocumentController.beginOpenPanel` uses the same helper for Open.
+
+Creating a native panel can block while macOS loads File Provider sidebar entries. Margin starts a short-lived copy of its executable with `--margin-file-panel` for each request. Each parent window can have one picker in flight. Open without a parent window has its own slot. The editor shows a cancellable waiting sheet or standalone window and exchanges JSON over pipes off the main thread. Cancel terminates the helper. The helper also watches for the editor to exit.
+
+The helper starts before editor services, installs a minimal Edit menu and presents the native panel. `FilePanel.Formats` builds the Save format picker from `TextDocument.writableTypes` and updates the allowed content types so AppKit handles extensions. The helper returns the selected URLs and, for Save, the chosen type, then exits. An empty selection means cancellation. The editor continues the original `NSDocument` activity and saves through its normal write path. In-place saves and autosaves skip the picker.
 
 The rules, in order of importance:
 

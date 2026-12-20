@@ -7,6 +7,9 @@ All notable changes to Margin are listed here. The format follows [Keep a Change
 ### Added
 - **First save** suggests an editable file name from the first Markdown H1 or the first non-empty line.
 
+### Fixed
+- Margin stays responsive when macOS stalls while loading the Save, Save As, or Open panel.
+
 ## [1.1.0] - 2026-12-15
 
 Open **Margin → Settings…** with **⌘,** to adjust the editor, change typing preferences or connect an MCP client.
