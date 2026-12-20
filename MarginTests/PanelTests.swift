@@ -51,6 +51,48 @@ final class PanelTests: XCTestCase {
     }
 
     @MainActor
+    func testWindowlessOpenAllowsOnePickerAndCanCancelAndRetry() async throws {
+        let original = FilePanel.makeProcess
+        var children: [Process] = []
+        defer {
+            FilePanel.makeProcess = original
+            for child in children where child.isRunning { child.terminate() }
+        }
+        FilePanel.makeProcess = {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            process.arguments = ["10"]
+            children.append(process)
+            return process
+        }
+        func cancelButton(in view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.title == "Cancel" { return button }
+            for child in view.subviews {
+                if let button = cancelButton(in: child) { return button }
+            }
+            return nil
+        }
+        let existing = Set(NSApp.windows)
+        var callbacks = [Int]()
+        for attempt in 1...2 {
+            FilePanel.present(.open, on: nil) { XCTAssertNil($0); callbacks.append(attempt) }
+            FilePanel.present(.open, on: nil) { XCTAssertNil($0); callbacks.append(-attempt) }
+            XCTAssertEqual(children.count, attempt)
+            XCTAssertEqual(callbacks.last, -attempt)
+            let window = try XCTUnwrap(NSApp.windows.first { !existing.contains($0) && $0.isVisible })
+            XCTAssertNil(window.sheetParent)
+            let button = try XCTUnwrap(cancelButton(in: try XCTUnwrap(window.contentView)))
+            button.performClick(nil)
+            let child = try XCTUnwrap(children.last)
+            for _ in 0..<100 where child.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertFalse(child.isRunning)
+            XCTAssertFalse(window.isVisible)
+            XCTAssertEqual(callbacks.last, attempt)
+        }
+        XCTAssertEqual(callbacks, [-1, 1, -2, 2])
+    }
+
+    @MainActor
     func testFirstSaveContinuesDocumentActivity() async throws {
         let document = TextDocument()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")

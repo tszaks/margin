@@ -12,6 +12,11 @@ enum FilePanel {
         case save(name: String, directory: URL?, type: String)
     }
 
+    private nonisolated struct Launch: Codable {
+        let request: Request
+        let wasFrontmost: Bool
+    }
+
     nonisolated struct Selection: Codable {
         var urls: [URL]
         var type: String?
@@ -28,44 +33,83 @@ enum FilePanel {
         return process
     }
 
+    private static var active: Picker?
+
     static func present(_ request: Request, on window: NSWindow?, completion: @escaping (Selection?) -> Void) {
-        guard window?.attachedSheet == nil else { completion(nil); return }
-        let process = makeProcess()
-        let input = Pipe(), output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
+        guard active == nil, window?.attachedSheet == nil else { completion(nil); return }
+        let wasFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+        let launch = Launch(request: request, wasFrontmost: wasFrontmost)
+        let picker = Picker(completion: completion)
+        active = picker
         do {
-            let data = try JSONEncoder().encode(request)
+            try picker.start(launch, on: window)
+        } catch {
+            active = nil
+            completion(nil)
+            report(error, on: window)
+        }
+    }
+
+    private final class Picker: NSObject {
+        let process = makeProcess()
+        let alert = NSAlert()
+        let completion: (Selection?) -> Void
+
+        init(completion: @escaping (Selection?) -> Void) {
+            self.completion = completion
+        }
+
+        func start(_ launch: Launch, on window: NSWindow?) throws {
+            let input = Pipe(), output = Pipe()
+            // Cancel can close the reader before the background write starts. Treat
+            // a broken pipe as an I/O error instead of terminating the editor.
+            guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            process.standardInput = input
+            process.standardOutput = output
+            let data = try JSONEncoder().encode(launch)
             try process.run()
-            let alert = NSAlert()
             alert.messageText = "Waiting for the file panel…"
-            alert.addButton(withTitle: "Cancel")
-            var finished = false
+            let button = alert.addButton(withTitle: "Cancel")
             if let window {
-                alert.beginSheetModal(for: window) { _ in
-                    guard !finished else { return }
-                    finished = true
-                    if process.isRunning { process.terminate() }
-                    NSApp.activate()
-                    completion(nil)
-                }
+                alert.beginSheetModal(for: window) { [weak self] _ in self?.cancel() }
+            } else {
+                alert.layout()
+                button.target = self
+                button.action = #selector(cancel)
+                button.keyEquivalent = "\u{1b}"
+                alert.window.center()
+                alert.window.makeKeyAndOrderFront(nil)
             }
             Task {
+                guard active === self else { return }
                 let result = await exchange(data, input: input.fileHandleForWriting, output: output.fileHandleForReading)
-                guard !finished else { return }
-                finished = true
-                if alert.window.sheetParent != nil { window?.endSheet(alert.window) }
-                NSApp.activate()
+                // Cancellation may already have delivered the callback and started another picker.
+                guard active === self else { return }
                 switch result {
-                case .success(let selection): completion(selection.urls.isEmpty ? nil : selection)
+                case .success(let selection): finish(selection.urls.isEmpty ? nil : selection)
                 case .failure(let error):
-                    completion(nil)
+                    finish(nil)
                     report(error, on: window)
                 }
             }
-        } catch {
-            completion(nil)
-            report(error, on: window)
+        }
+
+        @objc func cancel() {
+            guard active === self else { return }
+            if process.isRunning { process.terminate() }
+            finish(nil)
+        }
+
+        private func finish(_ selection: Selection?) {
+            active = nil
+            if let parent = alert.window.sheetParent { parent.endSheet(alert.window) }
+            else { alert.window.orderOut(nil) }
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == process.processIdentifier {
+                NSApp.activate()
+            }
+            completion(selection)
         }
     }
 
@@ -92,27 +136,32 @@ enum FilePanel {
     }
 
     static func runHelper() throws {
-        let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .global())
+        let parentPID = getppid()
+        let parent = DispatchSource.makeProcessSource(identifier: parentPID, eventMask: .exit, queue: .global())
         parent.setEventHandler { exit(0) }
         parent.resume()
         defer { parent.cancel() }
         let data = try FileHandle.standardInput.readToEnd() ?? Data()
-        let request = try JSONDecoder().decode(Request.self, from: data)
+        let launch = try JSONDecoder().decode(Launch.self, from: data)
+        func activateIfStillFrontmost() {
+            guard launch.wasFrontmost, NSWorkspace.shared.frontmostApplication?.processIdentifier == parentPID else { return }
+            NSApp.activate(ignoringOtherApps: true)
+        }
         NSApp.setActivationPolicy(.accessory)
         NSApp.finishLaunching()
         var selection = Selection(urls: [])
-        switch request {
+        switch launch.request {
         case .open:
             let panel = NSOpenPanel()
             panel.allowsMultipleSelection = true
-            NSApp.activate(ignoringOtherApps: true)
+            activateIfStillFrontmost()
             if panel.runModal() == .OK { selection.urls = panel.urls }
         case let .save(name, directory, type):
             let panel = NSSavePanel()
             let formats = Formats(panel: panel, type: type)
             panel.directoryURL = directory
             panel.nameFieldStringValue = name
-            NSApp.activate(ignoringOtherApps: true)
+            activateIfStillFrontmost()
             if panel.runModal() == .OK, let url = panel.url {
                 selection = Selection(urls: [url], type: formats.type)
             }
