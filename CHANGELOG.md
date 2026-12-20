@@ -4,6 +4,8 @@ All notable changes to Margin are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-20
+
 ### Added
 - **First save** suggests an editable file name from the first Markdown H1 or the first non-empty line.
 
